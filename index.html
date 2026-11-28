@@ -51,6 +51,12 @@ small{color:#667085}
 <input id="password" type="password" placeholder="كلمة المرور">
 <button onclick="signIn()">دخول</button>
 <p id="loginmsg"></p>
+ <div id="resetBox" class="hidden">
+  <h3>تعيين كلمة مرور جديدة</h3>
+  <input id="newPassword" type="password" placeholder="كلمة المرور الجديدة">
+  <button onclick="updatePassword()">حفظ كلمة المرور</button>
+  <p id="resetMsg"></p>
+</div>
 </section>
 
 <section id="app" class="hidden">
@@ -145,13 +151,27 @@ function connect(){
  localStorage.setItem('taj_key',k);
  startConnection();
 }
-function startConnection(){
+async function startConnection(){
  const u=localStorage.getItem('taj_url');
  const k=localStorage.getItem('taj_key');
  if(!u||!k)return;
- db=supabase.createClient(u,k);
+
+ db=supabase.createClient(u,k,{
+   auth:{
+     detectSessionInUrl:true,
+     flowType:'implicit'
+   }
+ });
+
  document.getElementById('setup').classList.add('hidden');
  document.getElementById('login').classList.remove('hidden');
+
+ const {data,error}=await db.auth.getSession();
+
+ if(data.session && window.location.hash.includes('type=recovery')){
+   document.getElementById('resetBox').classList.remove('hidden');
+   document.getElementById('loginmsg').textContent='أدخل كلمة المرور الجديدة';
+ }
 }
 async function signIn(){
  const {data,error}=await db.auth.signInWithPassword({
@@ -160,6 +180,25 @@ async function signIn(){
  });
  if(error){document.getElementById('loginmsg').textContent=error.message;return}
  await openApp();
+} async function updatePassword(){
+  const newPassword = document.getElementById('newPassword').value;
+  const msg = document.getElementById('resetMsg');
+
+  if(newPassword.length < 6){
+    msg.textContent = 'كلمة المرور يجب أن تكون 6 أحرف على الأقل';
+    return;
+  }
+
+  const { data, error } = await db.auth.updateUser({
+    password: newPassword
+  });
+
+  if(error){
+    msg.textContent = error.message;
+  } else {
+    msg.textContent = 'تم تغيير كلمة المرور بنجاح';
+    document.getElementById('resetBox').classList.add('hidden');
+  }
 }
 async function openApp(){
  document.getElementById('login').classList.add('hidden');
