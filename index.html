@@ -1,0 +1,308 @@
+
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>تاج الدين للمحاسبة</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f3f5f8;color:#202938;font-family:Arial,sans-serif}
+header{background:#172b43;color:white;padding:20px}
+header h2{margin:0}
+main{max-width:1000px;margin:auto;padding:15px}
+.card{background:white;border-radius:12px;padding:16px;margin:12px 0;box-shadow:0 2px 8px #0000000c}
+nav{display:flex;gap:7px;flex-wrap:wrap;margin:12px 0}
+button{border:0;border-radius:8px;padding:12px;background:#176b52;color:white;font-weight:bold;cursor:pointer}
+nav button{background:#243c56}
+input,select{width:100%;padding:12px;margin:7px 0;border:1px solid #ccd3dc;border-radius:8px;font-size:16px;background:white}
+label{font-weight:bold;font-size:14px}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.stat{background:#edf5f1;padding:15px;border-radius:10px}
+.stat strong{display:block;font-size:22px;margin-top:8px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+td,th{padding:10px;border-bottom:1px solid #eee;text-align:right}
+small{color:#667085}
+.hidden{display:none}
+.danger{background:#a52b36}
+</style>
+</head>
+<body>
+<header>
+<h2>تاج الدين للمحاسبة</h2>
+<small style="color:#d4e1ed">إدارة المبيعات والمخزون والأرباح</small>
+</header>
+<main>
+
+<section id="setup" class="card">
+<h3>إعداد الاتصال بقاعدة البيانات</h3>
+<label>Project URL</label>
+<input id="url" placeholder="https://xxxx.supabase.co">
+<label>Publishable Key</label>
+<input id="key" placeholder="sb_publishable_...">
+<button onclick="connect()">حفظ والاتصال</button>
+<p id="setupmsg"></p>
+</section>
+
+<section id="login" class="card hidden">
+<h3>تسجيل دخول المدير</h3>
+<input id="email" type="email" placeholder="البريد الإلكتروني">
+<input id="password" type="password" placeholder="كلمة المرور">
+<button onclick="signIn()">دخول</button>
+<p id="loginmsg"></p>
+</section>
+
+<section id="app" class="hidden">
+<div class="card">
+<div style="display:flex;justify-content:space-between;align-items:center">
+<strong>لوحة التحكم</strong>
+<button class="danger" onclick="logout()">خروج</button>
+</div>
+<div class="grid">
+<div class="stat">المبيعات<strong id="salesTotal">0</strong></div>
+<div class="stat">الربح الإجمالي<strong id="profitTotal">0</strong></div>
+<div class="stat">المصاريف<strong id="expenseTotal">0</strong></div>
+<div class="stat">صافي الربح<strong id="netTotal">0</strong></div>
+</div>
+<small>الأرقام المعروضة للفترة من بداية الشهر الحالي.</small>
+</div>
+
+<nav>
+<button onclick="show('products')">المنتجات</button>
+<button onclick="show('sale')">بيع</button>
+<button onclick="show('expenses')">المصاريف</button>
+<button onclick="show('customers')">الزبائن</button>
+<button onclick="show('stock')">المخزون</button>
+</nav>
+
+<section id="products" class="card page hidden">
+<h3>إضافة منتج</h3>
+<input id="pname" placeholder="اسم المنتج">
+<input id="pcode" placeholder="كود المنتج">
+<select id="pcat">
+<option value="porcelain">بورسلين</option>
+<option value="adhesive">لاصق</option>
+<option value="other">مواد أخرى</option>
+</select>
+<input id="punit" placeholder="وحدة القياس مثال: طبلية، كيس" value="طبلية">
+<input id="pcost" type="number" placeholder="سعر الشراء للوحدة">
+<input id="pprice" type="number" placeholder="سعر البيع للوحدة">
+<input id="pqty" type="number" placeholder="الكمية الافتتاحية">
+<button onclick="addProduct()">حفظ المنتج</button>
+<h3>قائمة المنتجات</h3>
+<div id="productList"></div>
+</section>
+
+<section id="sale" class="card page hidden">
+<h3>تسجيل عملية بيع</h3>
+<label>المنتج</label>
+<select id="sproduct"></select>
+<input id="sqty" type="number" placeholder="الكمية">
+<input id="sprice" type="number" placeholder="سعر البيع للوحدة">
+<input id="scustomer" placeholder="اسم الزبون">
+<input id="spaid" type="number" placeholder="المبلغ المستلم">
+<button onclick="addSale()">تسجيل البيع</button>
+<p id="salemsg"></p>
+</section>
+
+<section id="expenses" class="card page hidden">
+<h3>تسجيل مصروف</h3>
+<input id="edate" type="date">
+<input id="ecat" placeholder="نوع المصروف: نقل، رواتب، وقود...">
+<input id="edesc" placeholder="تفاصيل المصروف">
+<input id="eamount" type="number" placeholder="المبلغ بالدينار">
+<button onclick="addExpense()">حفظ المصروف</button>
+<h3>مصاريف الشهر</h3>
+<div id="expenseList"></div>
+</section>
+
+<section id="customers" class="card page hidden">
+<h3>إضافة زبون</h3>
+<input id="cname" placeholder="اسم الزبون">
+<input id="cphone" placeholder="رقم الهاتف">
+<input id="caddress" placeholder="العنوان">
+<button onclick="addCustomer()">حفظ الزبون</button>
+<h3>الزبائن وأرصدتهم</h3>
+<div id="customerList"></div>
+</section>
+
+<section id="stock" class="card page hidden">
+<h3>المخزون الحالي</h3>
+<div id="stockList"></div>
+</section>
+</section>
+</main>
+
+<script>
+let db=null,products=[];
+
+function connect(){
+ const u=document.getElementById('url').value.trim();
+ const k=document.getElementById('key').value.trim();
+ if(!u.startsWith('https://')||!k){alert('أدخل رابط المشروع والمفتاح العام');return}
+ localStorage.setItem('taj_url',u);
+ localStorage.setItem('taj_key',k);
+ startConnection();
+}
+function startConnection(){
+ const u=localStorage.getItem('taj_url');
+ const k=localStorage.getItem('taj_key');
+ if(!u||!k)return;
+ db=supabase.createClient(u,k);
+ document.getElementById('setup').classList.add('hidden');
+ document.getElementById('login').classList.remove('hidden');
+}
+async function signIn(){
+ const {data,error}=await db.auth.signInWithPassword({
+ email:document.getElementById('email').value.trim(),
+ password:document.getElementById('password').value
+ });
+ if(error){document.getElementById('loginmsg').textContent=error.message;return}
+ await openApp();
+}
+async function openApp(){
+ document.getElementById('login').classList.add('hidden');
+ document.getElementById('app').classList.remove('hidden');
+ await refresh();
+}
+async function logout(){
+ await db.auth.signOut();
+ location.reload();
+}
+function show(id){
+ document.querySelectorAll('.page').forEach(x=>x.classList.add('hidden'));
+ document.getElementById(id).classList.remove('hidden');
+ if(id==='stock')loadStock();
+ if(id==='customers')loadCustomers();
+ if(id==='expenses')loadExpenses();
+ if(id==='products')loadProducts();
+}
+function money(n){return Number(n||0).toLocaleString('en-US')+' د.ع'}
+function monthStart(){
+ let d=new Date();return new Date(d.getFullYear(),d.getMonth(),1).toISOString().slice(0,10);
+}
+async function refresh(){
+ await loadProducts();
+ const start=monthStart();
+ const {data:sales}=await db.from('acc_sales').select('id,total').gte('sale_date',start);
+ const {data:items}=await db.from('acc_sale_items').select('line_cost,sale_id');
+ const {data:expenses}=await db.from('acc_expenses').select('amount').gte('expense_date',start);
+ let st=(sales||[]).reduce((a,x)=>a+Number(x.total),0);
+ let ids=new Set((sales||[]).map(x=>x.id));
+ let cost=(items||[]).filter(x=>ids.has(x.sale_id)).reduce((a,x)=>a+Number(x.line_cost),0);
+ let ex=(expenses||[]).reduce((a,x)=>a+Number(x.amount),0);
+ document.getElementById('salesTotal').textContent=money(st);
+ document.getElementById('profitTotal').textContent=money(st-cost);
+ document.getElementById('expenseTotal').textContent=money(ex);
+ document.getElementById('netTotal').textContent=money(st-cost-ex);
+}
+async function loadProducts(){
+ const {data,error}=await db.from('acc_products').select('*').order('name');
+ if(error){alert('خطأ تحميل المنتجات: '+error.message);return}
+ products=data||[];
+ document.getElementById('productList').innerHTML=products.map(p=>
+ `<div class="card">${p.name} | ${p.category==='porcelain'?'بورسلين':p.category==='adhesive'?'لاصق':'أخرى'}<br>
+ الكمية: ${p.stock_qty} ${p.unit}<br>الشراء: ${money(p.purchase_cost)} | البيع: ${money(p.sell_price)}</div>`).join('')||'لا توجد منتجات';
+ document.getElementById('sproduct').innerHTML=products.map(p=>
+ `<option value="${p.id}">${p.name} - ${p.stock_qty} ${p.unit}</option>`).join('');
+}
+async function addProduct(){
+ const name=document.getElementById('pname').value.trim();
+ const qty=Number(document.getElementById('pqty').value||0);
+ if(!name||qty<0){alert('تحقق من اسم المنتج والكمية');return}
+ const row={
+ name,code:document.getElementById('pcode').value,
+ category:document.getElementById('pcat').value,
+ unit:document.getElementById('punit').value||'قطعة',
+ purchase_cost:Number(document.getElementById('pcost').value||0),
+ sell_price:Number(document.getElementById('pprice').value||0),
+ stock_qty:qty
+ };
+ const {error}=await db.from('acc_products').insert(row);
+ if(error){alert(error.message);return}
+ alert('تم حفظ المنتج');
+ document.querySelectorAll('#products input').forEach(x=>x.value='');
+ await refresh();
+}
+async function addSale(){
+ const id=document.getElementById('sproduct').value;
+ const p=products.find(x=>x.id===id);
+ const qty=Number(document.getElementById('sqty').value);
+ const price=Number(document.getElementById('sprice').value);
+ const paid=Number(document.getElementById('spaid').value||0);
+ const customer=document.getElementById('scustomer').value.trim();
+ if(!p||qty<=0||price<0||qty>Number(p.stock_qty)){alert('تحقق من المنتج والكمية والمخزون');return}
+ const total=qty*price;
+ if(paid<0||paid>total){alert('المبلغ المستلم يجب ألا يتجاوز إجمالي البيع');return}
+ const {data:s,error}=await db.from('acc_sales').insert({
+ customer_name:customer||null,category:p.category,total,paid_amount:paid
+ }).select().single();
+ if(error){alert(error.message);return}
+ const {error:itemError}=await db.from('acc_sale_items').insert({
+ sale_id:s.id,product_id:p.id,product_name:p.name,qty,unit:p.unit,
+ unit_price:price,unit_cost:p.purchase_cost
+ });
+ if(itemError){
+ alert('تم إنشاء فاتورة لكن تعذرت إضافة تفاصيلها. لا تكرر البيع قبل مراجعة الفاتورة: '+itemError.message);
+ return;
+ }
+ alert('تم تسجيل البيع. رقم الفاتورة: '+s.sale_no);
+ document.getElementById('sqty').value='';
+ document.getElementById('spaid').value='';
+ await refresh();
+}
+async function addExpense(){
+ const amount=Number(document.getElementById('eamount').value);
+ const desc=document.getElementById('edesc').value.trim();
+ if(amount<=0||!desc){alert('أدخل وصف المصروف ومبلغه');return}
+ const {error}=await db.from('acc_expenses').insert({
+ expense_date:document.getElementById('edate').value||undefined,
+ category:document.getElementById('ecat').value||'عام',
+ description:desc,amount
+ });
+ if(error){alert(error.message);return}
+ alert('تم تسجيل المصروف');
+ document.getElementById('edesc').value='';
+ document.getElementById('eamount').value='';
+ await refresh();loadExpenses();
+}
+async function loadExpenses(){
+ const {data,error}=await db.from('acc_expenses').select('*').order('expense_date',{ascending:false}).limit(50);
+ if(error)return;
+ document.getElementById('expenseList').innerHTML=(data||[]).map(x=>
+ `<div class="card">${x.expense_date} - ${x.description}<br>${x.category} | ${money(x.amount)}</div>`).join('')||'لا توجد مصاريف';
+}
+async function addCustomer(){
+ const name=document.getElementById('cname').value.trim();
+ if(!name){alert('أدخل اسم الزبون');return}
+ const {error}=await db.from('acc_customers').insert({
+ name,phone:document.getElementById('cphone').value,
+ address:document.getElementById('caddress').value
+ });
+ if(error){alert(error.message);return}
+ alert('تم حفظ الزبون');
+ document.getElementById('cname').value='';
+ loadCustomers();
+}
+async function loadCustomers(){
+ const {data,error}=await db.from('acc_v_customer_balances').select('*').order('name');
+ if(error){document.getElementById('customerList').textContent=error.message;return}
+ document.getElementById('customerList').innerHTML=(data||[]).map(c=>
+ `<div class="card">${c.name}<br>${c.phone||''}<br>الرصيد: ${money(c.balance)}</div>`).join('')||'لا يوجد زبائن';
+}
+async function loadStock(){
+ await loadProducts();
+ document.getElementById('stockList').innerHTML=products.map(p=>
+ `<div class="card">${p.name}<br>المخزون: <b>${p.stock_qty} ${p.unit}</b></div>`).join('')||'لا توجد منتجات';
+}
+window.addEventListener('load',async()=>{
+ if(localStorage.getItem('taj_url'))startConnection();
+ if(db){
+ const {data}=await db.auth.getSession();
+ if(data.session)await openApp();
+ }
+});
+</script>
+</body>
+</html>
