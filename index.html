@@ -640,30 +640,57 @@ $('supplier-statement').innerHTML=`<div class="panel"><h3>كشف حساب: ${esc
 
 /* التقارير المطورة */
 async function fetchReportExtras(from,to){
-let [items,movements,payments]=await Promise.all([
-sb.from('acc_sale_items').select('product_name,qty,unit,unit_price,line_total,sale_id').gte('created_at',from+'T00:00:00').lte('created_at',to+'T23:59:59').limit(10000),
-sb.from('acc_stock_movements').select('product_name,movement_date,movement_type,qty_change,notes').gte('movement_date',from).lte('movement_date',to).order('movement_date',{ascending:true}).limit(10000),
-sb.from('acc_supplier_payments').select('supplier_name,amount,payment_date,payment_method,notes').gte('payment_date',from).lte('payment_date',to).order('payment_date',{ascending:true}).limit(5000)
-]);
-let error=items.error||movements.error||payments.error;if(error)throw error;
-return {items:items.data||[],movements:movements.data||[],payments:payments.data||[]};
-}
-function groupTopProducts(items){
-let map={};
-for(let x of items){
-let name=x.product_name||'مادة غير مسماة';
-if(!map[name])map[name]={name,qty:0,unit:x.unit||'',sales:0};
-map[name].qty+=Number(x.qty||0);
-map[name].sales+=Number(x.line_total??Number(x.qty||0)*Number(x.unit_price||0));
-}
-return Object.values(map).sort((a,b)=>b.qty-a.qty).slice(0,15);
-}
-function movementLabel(v){
-let x=String(v||'');
-if(x==='purchase')return 'شراء';
-if(x==='sale')return 'بيع';
-if(x==='adjustment')return 'تسوية';
-return x||'غير محدد';
+  // أولاً: جلب فواتير البيع حسب التاريخ
+  const {data:sales,error:salesError}=await sb
+    .from('acc_sales')
+    .select('id')
+    .gte('sale_date',from)
+    .lte('sale_date',to)
+    .limit(10000);
+
+  if(salesError) throw salesError;
+
+  const saleIds=(sales||[]).map(x=>x.id);
+
+  // ثانياً: جلب تفاصيل المواد المرتبطة بالفواتير
+  let items=[];
+
+  if(saleIds.length){
+    const {data,error}=await sb
+      .from('acc_sale_items')
+      .select('product_name,qty,unit,unit_price,line_total,sale_id')
+      .in('sale_id',saleIds)
+      .limit(10000);
+
+    if(error) throw error;
+    items=data||[];
+  }
+
+  // ثالثاً: جلب حركة المخزون وتسديدات المجهزين
+  const [movements,payments]=await Promise.all([
+    sb.from('acc_stock_movements')
+      .select('product_name,movement_date,movement_type,qty_change,notes')
+      .gte('movement_date',from)
+      .lte('movement_date',to)
+      .order('movement_date',{ascending:true})
+      .limit(10000),
+
+    sb.from('acc_supplier_payments')
+      .select('supplier_name,amount,payment_date,payment_method,notes')
+      .gte('payment_date',from)
+      .lte('payment_date',to)
+      .order('payment_date',{ascending:true})
+      .limit(5000)
+  ]);
+
+  if(movements.error) throw movements.error;
+  if(payments.error) throw payments.error;
+
+  return {
+    items,
+    movements:movements.data||[],
+    payments:payments.data||[]
+  };
 }
 async function generateReport(f,t){
 if(!f||!t||f>t)return msg('حدد فترة صحيحة');
