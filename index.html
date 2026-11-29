@@ -26,13 +26,16 @@ td,th{padding:10px;border-bottom:1px solid #eee;text-align:right}
 small{color:#667085}
 .hidden{display:none}
 .danger{background:#a52b36}
+.secondary{background:#667085}
 </style>
 </head>
 <body>
+
 <header>
 <h2>تاج الدين للمحاسبة</h2>
 <small style="color:#d4e1ed">إدارة المبيعات والمخزون والأرباح</small>
 </header>
+
 <main>
 
 <section id="setup" class="card">
@@ -50,6 +53,7 @@ small{color:#667085}
 <input id="email" type="email" placeholder="البريد الإلكتروني">
 <input id="password" type="password" placeholder="كلمة المرور">
 <button onclick="signIn()">دخول</button>
+<button type="button" class="secondary" onclick="sendPasswordReset()">نسيت كلمة المرور؟</button>
 <p id="loginmsg"></p>
 
 <div id="resetBox" class="hidden">
@@ -62,6 +66,7 @@ small{color:#667085}
 </section>
 
 <section id="app" class="hidden">
+
 <div class="card">
 <div style="display:flex;justify-content:space-between;align-items:center">
 <strong>لوحة التحكم</strong>
@@ -139,6 +144,7 @@ small{color:#667085}
 <h3>المخزون الحالي</h3>
 <div id="stockList"></div>
 </section>
+
 </section>
 </main>
 
@@ -201,11 +207,14 @@ async function startConnection(){
  });
 
  const hash=window.location.hash||'';
- const isRecoveryLink=hash.includes('type=recovery');
 
  if(hash.includes('error_description=')){
-   document.getElementById('loginmsg').textContent=
-     decodeURIComponent(hash.split('error_description=')[1].split('&')[0].replace(/\+/g,' '));
+   try{
+     const errorText=new URLSearchParams(hash.substring(1)).get('error_description');
+     document.getElementById('loginmsg').textContent=errorText||'تعذر التحقق من رابط الاستعادة';
+   }catch(e){
+     document.getElementById('loginmsg').textContent='تعذر التحقق من رابط الاستعادة';
+   }
    return;
  }
 
@@ -216,13 +225,15 @@ async function startConnection(){
    return;
  }
 
+ const isRecoveryLink=hash.includes('type=recovery');
+
  if(isRecoveryLink){
    if(data.session){
      recoveryMode=true;
      document.getElementById('resetBox').classList.remove('hidden');
      document.getElementById('loginmsg').textContent='أدخل كلمة المرور الجديدة';
    }else{
-     document.getElementById('loginmsg').textContent='تعذر التحقق من رابط الاستعادة. اطلب رابطاً جديداً.';
+     document.getElementById('loginmsg').textContent='تعذر التحقق من رابط الاستعادة. اطلب رابطاً جديداً من داخل الموقع.';
    }
    return;
  }
@@ -230,6 +241,36 @@ async function startConnection(){
  if(data.session){
    await openApp();
  }
+}
+
+async function sendPasswordReset(){
+ if(!db){
+   document.getElementById('loginmsg').textContent='الاتصال بقاعدة البيانات غير جاهز. حدّث الصفحة وحاول مرة أخرى.';
+   return;
+ }
+
+ const email=document.getElementById('email').value.trim();
+ const msg=document.getElementById('loginmsg');
+
+ if(!email){
+   msg.textContent='اكتب بريدك الإلكتروني أولاً في خانة البريد';
+   return;
+ }
+
+ msg.textContent='جارٍ إرسال رابط الاستعادة...';
+
+ const redirectUrl=window.location.origin+'/';
+
+ const {error}=await db.auth.resetPasswordForEmail(email,{
+   redirectTo:redirectUrl
+ });
+
+ if(error){
+   msg.textContent='تعذر إرسال الرابط: '+error.message;
+   return;
+ }
+
+ msg.textContent='تم طلب إرسال رابط الاستعادة. افتح أحدث رسالة في بريدك الإلكتروني، واستخدم الرابط مرة واحدة فقط.';
 }
 
 async function signIn(){
@@ -266,7 +307,7 @@ async function updatePassword(){
    return;
  }
 
- const {data,error}=await db.auth.updateUser({
+ const {error}=await db.auth.updateUser({
    password:newPassword
  });
 
@@ -277,6 +318,7 @@ async function updatePassword(){
 
  recoveryMode=false;
  msg.textContent='تم تغيير كلمة المرور بنجاح';
+
  document.getElementById('newPassword').value='';
  document.getElementById('confirmPassword').value='';
 
