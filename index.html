@@ -53,6 +53,7 @@ th{color:var(--muted);font-weight:600;background:#fafbfd}
 .report-heading{margin:18px 0 8px;font-size:15px}
 .report-section{margin-top:18px}
 .report-note{font-size:12px;line-height:1.9;color:#58677a;background:#f5f7fb;padding:12px;border-radius:10px;margin-top:15px}
+.subgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:12px;background:#f6f8fc;border:1px solid var(--line);border-radius:12px;margin-top:10px}
 @media print{
 body>*{display:none!important}
 #invoice-print{display:block!important;direction:rtl;color:#111;font-family:Tahoma,Arial,sans-serif;padding:22px}
@@ -78,6 +79,7 @@ body.report-printing #report-result .actions{display:none!important}
 .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 .wrap{padding:10px}
 .formgrid{grid-template-columns:1fr}
+.subgrid{grid-template-columns:1fr}
 header{padding:14px}
 .metric strong{font-size:18px}
 }
@@ -171,8 +173,9 @@ header{padding:14px}
 <label>الزبون<select id="s-customer"><option value="">زبون نقدي / غير مسجل</option></select></label>
 <label>اسم الزبون (اختياري)<input id="s-cname"></label>
 <label>المادة<select id="s-product"></select></label>
+<label>وحدة البيع<select id="s-unit"></select></label>
 <label>الكمية<input id="s-qty" type="number" step="0.001" min="0.001" value="1"></label>
-<label>سعر البيع للوحدة<input id="s-price" type="number" min="0" step="1"></label>
+<label>سعر البيع للوحدة المختارة<input id="s-price" type="number" min="0" step="1"></label>
 </div>
 <div class="notice" id="sale-preview" style="margin-top:12px">اختر المادة والكمية والسعر.</div>
 <div class="actions"><button class="btn gold" id="add-cart-item">إضافة المادة إلى الفاتورة</button></div>
@@ -205,12 +208,25 @@ header{padding:14px}
 <label>اسم المنتج<input id="p-name"></label>
 <label>الكود<input id="p-code"></label>
 <label>القسم<select id="p-category"><option value="porcelain">بورسلين</option><option value="adhesive">لاصق</option><option value="other">مواد أخرى</option></select></label>
-<label>وحدة القياس<input id="p-unit" placeholder="طبلية / كيس / كرتون / قطعة"></label>
-<label>كلفة الوحدة<input id="p-cost" type="number" min="0" value="0"></label>
-<label>سعر البيع الافتراضي<input id="p-price" type="number" min="0" value="0"></label>
+<label id="p-unit-label">وحدة التخزين الأساسية<input id="p-unit" placeholder="مثلاً كيس أو قطعة"></label>
+<label>كلفة الوحدة المختارة<input id="p-cost" type="number" min="0" value="0"></label>
+<label>سعر البيع للوحدة المختارة<input id="p-price" type="number" min="0" value="0"></label>
 <label>الكمية الافتتاحية<input id="p-stock" type="number" step="0.001" value="0"></label>
+<label>وحدة الكمية الافتتاحية<select id="p-stock-unit"></select></label>
 <label>حد تنبيه المخزون<input id="p-limit" type="number" step="0.001" value="0"></label>
+<label>وحدة حد التنبيه<select id="p-limit-unit"></select></label>
 </div>
+<div id="porcelain-settings" class="hidden">
+<h3>إعدادات تحويل البورسلين لهذا المنتج</h3>
+<div class="subgrid">
+<label>عدد الأمتار المربعة في الكارتونة<input id="p-carton-m2" type="number" min="0" step="0.001" placeholder="مثلاً 2.16"></label>
+<label>عدد القطع في الكارتونة<input id="p-pieces-carton" type="number" min="1" step="1" placeholder="مثلاً 3"></label>
+<label>عدد الكراتين في الباليت<input id="p-cartons-pallet" type="number" min="1" step="1" placeholder="مثلاً 40 أو 23"></label>
+</div>
+<p class="muted">أدخل بيانات العبوة الفعلية للمنتج. تختلف حسب المقاس والتعبئة.</p>
+</div>
+<div id="adhesive-settings" class="notice hidden" style="margin-top:10px">وحدة التخزين الأساسية للاصق هي القطعة (الكيس)، والباليت الواحد يحتوي على 96 قطعة.</div>
+<div id="product-unit-note" class="notice" style="margin-top:10px">اختر القسم لإظهار وحدات القياس المناسبة.</div>
 <div class="actions"><button class="btn primary" id="add-product">حفظ المنتج</button></div>
 </div>
 <div class="panel"><h2>المنتجات والمخزون</h2><div id="products-table" class="tablewrap"></div></div>
@@ -262,10 +278,11 @@ header{padding:14px}
 <label>المجهز<input id="b-supplier" list="supplier-options" autocomplete="off"></label>
 <datalist id="supplier-options"></datalist>
 <label>المنتج<select id="b-product"></select></label>
+<label>وحدة الشراء<select id="b-unit"></select></label>
 <label>الكمية<input id="b-qty" type="number" min="0.001" step="0.001" value="1"></label>
-<label>كلفة الوحدة<input id="b-cost" type="number" min="0" step="1"></label>
+<label>كلفة الوحدة المختارة<input id="b-cost" type="number" min="0" step="1"></label>
 </div>
-<div class="notice" id="purchase-preview" style="margin-top:12px">اختر المنتج والكمية وكلفة الوحدة.</div>
+<div class="notice" id="purchase-preview" style="margin-top:12px">اختر المنتج والكمية والكلفة.</div>
 <div class="actions"><button class="btn gold" id="add-purchase-item">إضافة المادة للفاتورة</button></div>
 <div class="panel">
 <h2>مواد فاتورة الشراء</h2>
@@ -466,39 +483,129 @@ let low=products.filter(p=>Number(p.stock_qty)<=Number(p.low_stock_limit));
 $('low-stock').innerHTML=low.length?low.map(p=>`<p>${esc(p.name)}: <b class="bad">${p.stock_qty} ${esc(p.unit)}</b></p>`).join(''):'<p class="good">لا توجد منتجات وصلت إلى حد التنبيه</p>';
 }
 
+/* أدوات تحويل الوحدات */
+const META_PREFIX='TAJ_CONV_V1:';
+function productMeta(p){
+try{
+let n=String(p.notes||''),i=n.indexOf(META_PREFIX);
+if(i<0)return null;
+let raw=n.slice(i+META_PREFIX.length).split('\n')[0];
+return JSON.parse(raw);
+}catch(e){return null}
+}
+function baseUnit(category,otherUnit){
+return category==='porcelain'?'م²':category==='adhesive'?'قطعة':(otherUnit||'وحدة');
+}
+function conversionUnits(p){
+if(!p)return [];
+if(p.category==='porcelain'){
+let m=productMeta(p);
+if(!m||!(Number(m.cartonM2)>0)||!(Number(m.piecesPerCarton)>0)||!(Number(m.cartonsPerPallet)>0)){
+return [{value:'m2',label:'متر مربع',factor:1}];
+}
+return [
+{value:'m2',label:'متر مربع',factor:1},
+{value:'carton',label:'كارتونة',factor:Number(m.cartonM2)},
+{value:'piece',label:'قطعة',factor:Number(m.cartonM2)/Number(m.piecesPerCarton)},
+{value:'pallet',label:'باليت',factor:Number(m.cartonM2)*Number(m.cartonsPerPallet)}
+];
+}
+if(p.category==='adhesive')return [
+{value:'piece',label:'قطعة / كيس',factor:1},
+{value:'pallet',label:'باليت (96 قطعة)',factor:96}
+];
+return [{value:'base',label:p.unit||'وحدة',factor:1}];
+}
+function unitLabel(p,value){
+let u=conversionUnits(p).find(x=>x.value===value);
+return u?u.label:(p?.unit||'وحدة');
+}
+function unitFactor(p,value){
+let u=conversionUnits(p).find(x=>x.value===value);
+return u?Number(u.factor):null;
+}
+function fillUnitSelect(id,p,preferred){
+let el=$(id);if(!el)return;
+let units=conversionUnits(p);
+el.innerHTML=units.map(x=>`<option value="${x.value}">${x.label}</option>`).join('');
+if(preferred&&units.some(x=>x.value===preferred))el.value=preferred;
+}
+function updateProductCategory(){
+let cat=$('p-category').value;
+$('porcelain-settings').classList.toggle('hidden',cat!=='porcelain');
+$('adhesive-settings').classList.toggle('hidden',cat!=='adhesive');
+$('p-unit').readOnly=cat!=='other';
+if(cat==='porcelain'){$('p-unit').value='م²';$('p-unit').placeholder='متر مربع';}
+else if(cat==='adhesive'){$('p-unit').value='قطعة';$('p-unit').placeholder='قطعة';}
+else{$('p-unit').value='';$('p-unit').placeholder='مثلاً كيس أو قطعة';}
+let units=cat==='porcelain'?
+[{value:'m2',label:'متر مربع'},{value:'carton',label:'كارتونة'},{value:'piece',label:'قطعة'},{value:'pallet',label:'باليت'}]:
+cat==='adhesive'?
+[{value:'piece',label:'قطعة / كيس'},{value:'pallet',label:'باليت (96 قطعة)'}]:
+[{value:'base',label:'وحدة المنتج'}];
+let html=units.map(x=>`<option value="${x.value}">${x.label}</option>`).join('');
+$('p-stock-unit').innerHTML=html;$('p-limit-unit').innerHTML=html;
+$('product-unit-note').textContent=cat==='porcelain'?'سيكون المخزون الأساسي بالمتر المربع. أدخل إعدادات الكارتونة والباليت أدناه.':cat==='adhesive'?'سيكون المخزون الأساسي بالقطعة. الباليت يساوي 96 قطعة.':'المواد الأخرى تبقى على وحدة القياس التي تكتبها.';
+}
+$('p-category').onchange=updateProductCategory;
+updateProductCategory();
+
 /* المبيعات */
 function selectedProduct(){return products.find(x=>x.id===$('s-product').value)}
+function selectedSaleUnit(){let p=selectedProduct();return unitFactor(p,$('s-unit').value)}
 function updateSalePreview(){
-let p=selectedProduct(),q=Number($('s-qty').value),price=Number($('s-price').value);
+let p=selectedProduct(),q=Number($('s-qty').value),price=Number($('s-price').value),factor=selectedSaleUnit();
 if(!p){$('sale-preview').textContent='اختر المادة والكمية والسعر.';return}
-$('sale-preview').textContent=`كلفة الوحدة: ${fmt(p.purchase_cost)} · إجمالي السطر: ${fmt(q*price)} · الربح المتوقع: ${fmt(q*(price-Number(p.purchase_cost)))} · المخزون: ${p.stock_qty} ${p.unit}`;
+if(!factor){$('sale-preview').textContent='إعدادات تحويل المنتج غير مكتملة. أعد إضافة المنتج بإعداداته الصحيحة.';return}
+let normalized=q*factor,basePrice=price/factor;
+$('sale-preview').textContent=`الكمية المحوّلة: ${normalized.toLocaleString('en-US',{maximumFractionDigits:3})} ${p.unit} · إجمالي السطر: ${fmt(q*price)} · كلفة الوحدة الأساسية: ${fmt(p.purchase_cost)} · الربح المتوقع: ${fmt(q*price-normalized*Number(p.purchase_cost))} · المخزون: ${p.stock_qty} ${p.unit}`;
 }
-$('s-product').onchange=()=>{let p=selectedProduct();if(p)$('s-price').value=p.sell_price;updateSalePreview()};
+function refreshSaleUnits(){
+let p=selectedProduct();fillUnitSelect('s-unit',p);
+if(p)$('s-price').value=Number(p.sell_price||0)*Number(unitFactor(p,$('s-unit').value)||1);
+updateSalePreview();
+}
+$('s-product').onchange=refreshSaleUnits;
+$('s-unit').onchange=()=>{let p=selectedProduct();if(p)$('s-price').value=Number(p.sell_price||0)*Number(unitFactor(p,$('s-unit').value)||1);updateSalePreview()};
 $('s-qty').oninput=updateSalePreview;$('s-price').oninput=updateSalePreview;
-function cartTotals(){return cart.reduce((a,x)=>{a.total+=x.qty*x.price;a.cost+=x.qty*x.cost;a.qty+=x.qty;return a},{total:0,cost:0,qty:0})}
+
+function cartTotals(){
+return cart.reduce((a,x)=>{a.total+=x.lineTotal;a.cost+=x.lineCost;a.qty++;return a},{total:0,cost:0,qty:0});
+}
 function renderCart(){
-$('cart-table').innerHTML=table(['المادة','الكمية','سعر الوحدة','الإجمالي','إجراء'],cart.map((x,i)=>`<tr><td>${esc(x.name)}</td><td>${x.qty} ${esc(x.unit)}</td><td>${fmt(x.price)}</td><td>${fmt(x.qty*x.price)}</td><td><button class="btn danger small" onclick="removeCartItem(${i})">حذف</button></td></tr>`));
+$('cart-table').innerHTML=table(['المادة','الكمية المدخلة','سعر الوحدة','الإجمالي','إجراء'],cart.map((x,i)=>`<tr><td>${esc(x.name)}</td><td>${x.inputQty} ${esc(x.inputUnit)}</td><td>${fmt(x.inputPrice)}</td><td>${fmt(x.lineTotal)}</td><td><button class="btn danger small" onclick="removeCartItem(${i})">حذف</button></td></tr>`));
 let t=cartTotals();$('cart-count').textContent=cart.length;$('cart-total').textContent=fmt(t.total);$('cart-cost').textContent=fmt(t.cost);$('cart-profit').textContent=fmt(t.total-t.cost);
 }
 function removeCartItem(i){cart.splice(i,1);renderCart()}
 $('add-cart-item').onclick=()=>{
-let p=selectedProduct(),q=Number($('s-qty').value),price=Number($('s-price').value);
-if(!p)return msg('اختر المنتج أولاً');if(!Number.isFinite(q)||q<=0)return msg('أدخل كمية صحيحة');if(!Number.isFinite(price)||price<0)return msg('أدخل سعر بيع صحيح');
-let old=cart.find(x=>x.product_id===p.id),already=old?old.qty:0;
-if(already+q>Number(p.stock_qty))return msg('الكمية المطلوبة أكبر من المخزون المتوفر');
-if(old){old.qty+=q;old.price=price}else cart.push({product_id:p.id,name:p.name,unit:p.unit,category:p.category,qty:q,price,cost:Number(p.purchase_cost)});
+let p=selectedProduct(),q=Number($('s-qty').value),price=Number($('s-price').value),factor=selectedSaleUnit();
+if(!p)return msg('اختر المنتج أولاً');
+if(!factor)return msg('إعدادات تحويل المنتج غير مكتملة. راجع إعدادات المنتج.');
+if(!Number.isFinite(q)||q<=0)return msg('أدخل كمية صحيحة');
+if(!Number.isFinite(price)||price<0)return msg('أدخل سعر بيع صحيح');
+let normalizedQty=q*factor;
+let already=cart.filter(x=>x.product_id===p.id).reduce((a,x)=>a+x.qty,0);
+if(already+normalizedQty>Number(p.stock_qty)+0.000001)return msg('الكمية المطلوبة أكبر من المخزون المتوفر');
+let lineTotal=q*price,lineCost=normalizedQty*Number(p.purchase_cost||0);
+cart.push({
+product_id:p.id,name:p.name,unit:p.unit,category:p.category,
+qty:normalizedQty,price:price/factor,cost:Number(p.purchase_cost||0),
+inputQty:q,inputUnit:unitLabel(p,$('s-unit').value),inputPrice:price,
+lineTotal,lineCost
+});
 renderCart();$('s-qty').value=1;updateSalePreview();msg('تمت إضافة المادة');
 };
 $('clear-cart').onclick=()=>{if(cart.length&&confirm('هل تريد إفراغ الفاتورة؟')){cart=[];renderCart()}};
 $('add-sale').onclick=async()=>{
 if(!cart.length)return msg('أضف مادة واحدة على الأقل');
 let paid=Number($('s-paid').value),t=cartTotals();
-if(!Number.isFinite(paid)||paid<0)return msg('أدخل مبلغ قبض صحيح');if(paid>t.total)return msg('المقبوض لا يمكن أن يتجاوز إجمالي الفاتورة');
-for(let item of cart){let p=products.find(x=>x.id===item.product_id);if(!p||item.qty>Number(p.stock_qty))return msg('المخزون غير كافٍ للمادة: '+item.name)}
+if(!Number.isFinite(paid)||paid<0)return msg('أدخل مبلغ قبض صحيح');
+if(paid>t.total)return msg('المقبوض لا يمكن أن يتجاوز إجمالي الفاتورة');
+for(let item of cart){let p=products.find(x=>x.id===item.product_id);if(!p||item.qty>Number(p.stock_qty)+0.000001)return msg('المخزون غير كافٍ للمادة: '+item.name)}
 let customer=customers.find(c=>c.id===$('s-customer').value),categories=[...new Set(cart.map(x=>x.category))],category=categories.length===1?categories[0]:'mixed';
 let {data:s,error}=await sb.from('acc_sales').insert({sale_date:$('s-date').value,customer_id:customer?.id||null,customer_name:$('s-cname').value.trim()||customer?.name||'نقدي',category,total:t.total,paid_amount:paid,notes:$('s-notes').value}).select().single();
 if(error)return msg('تعذر إنشاء الفاتورة: '+error.message);
-let items=cart.map(x=>({sale_id:s.id,product_id:x.product_id,product_name:x.name,qty:x.qty,unit:x.unit,unit_price:x.price,unit_cost:x.cost,line_total:x.qty*x.price,line_cost:x.qty*x.cost}));
+let items=cart.map(x=>({sale_id:s.id,product_id:x.product_id,product_name:x.name,qty:x.qty,unit:x.unit,unit_price:x.price,unit_cost:x.cost,line_total:x.lineTotal,line_cost:x.lineCost}));
 let {error:ie}=await sb.from('acc_sale_items').insert(items);
 if(ie){let {error:de}=await sb.from('acc_sales').delete().eq('id',s.id);return msg('فشل حفظ التفاصيل: '+ie.message+(de?' — لم ينجح حذف رأس الفاتورة، راجع سجل المبيعات.':''))}
 cart=[];renderCart();$('s-qty').value=1;$('s-paid').value=0;$('s-notes').value='';$('s-cname').value='';$('s-customer').value='';
@@ -507,10 +614,37 @@ await loadAll();msg('تم تسجيل الفاتورة وتحديث المخزو�
 
 /* المنتجات */
 $('add-product').onclick=async()=>{
-let o={name:$('p-name').value.trim(),code:$('p-code').value.trim()||null,category:$('p-category').value,unit:$('p-unit').value.trim()||'وحدة',purchase_cost:+$('p-cost').value,sell_price:+$('p-price').value,stock_qty:+$('p-stock').value,low_stock_limit:+$('p-limit').value};
-if(!o.name)return msg('أدخل اسم المنتج');if(o.stock_qty<0||o.purchase_cost<0||o.sell_price<0||o.low_stock_limit<0)return msg('لا تدخل قيماً سالبة');
-let {error}=await sb.from('acc_products').insert(o);if(error)return msg(error.message);
-['p-name','p-code','p-unit'].forEach(x=>$(x).value='');await loadAll();msg('تم حفظ المنتج');
+let cat=$('p-category').value,name=$('p-name').value.trim();
+if(!name)return msg('أدخل اسم المنتج');
+let stockUnit=$('p-stock-unit').value,limitUnit=$('p-limit-unit').value;
+let meta=null,unit=baseUnit(cat,$('p-unit').value.trim());
+if(cat==='porcelain'){
+let cartonM2=Number($('p-carton-m2').value),piecesPerCarton=Number($('p-pieces-carton').value),cartonsPerPallet=Number($('p-cartons-pallet').value);
+if(!(cartonM2>0&&piecesPerCarton>0&&cartonsPerPallet>0))return msg('أدخل الأمتار والقطع في الكارتونة وعدد الكراتين في الباليت بصورة صحيحة');
+meta={cartonM2,piecesPerCarton,cartonsPerPallet};
+}
+if(cat==='adhesive')meta={piecesPerPallet:96};
+if(cat==='other'&&!unit)return msg('أدخل وحدة قياس المادة');
+let temp={category:cat,unit,notes:meta?META_PREFIX+JSON.stringify(meta):null};
+let stockFactor=cat==='porcelain'?
+(stockUnit==='m2'?1:stockUnit==='carton'?meta.cartonM2:stockUnit==='piece'?meta.cartonM2/meta.piecesPerCarton:meta.cartonM2*meta.cartonsPerPallet):
+cat==='adhesive'?(stockUnit==='pallet'?96:1):1;
+let limitFactor=cat==='porcelain'?
+(limitUnit==='m2'?1:limitUnit==='carton'?meta.cartonM2:limitUnit==='piece'?meta.cartonM2/meta.piecesPerCarton:meta.cartonM2*meta.cartonsPerPallet):
+cat==='adhesive'?(limitUnit==='pallet'?96:1):1;
+let cost=Number($('p-cost').value),price=Number($('p-price').value),stock=Number($('p-stock').value),limit=Number($('p-limit').value);
+if([cost,price,stock,limit].some(x=>!Number.isFinite(x)||x<0))return msg('لا تدخل قيماً سالبة أو غير صحيحة');
+let o={
+name,code:$('p-code').value.trim()||null,category:cat,unit,
+purchase_cost:cost/stockFactor,sell_price:price/stockFactor,
+stock_qty:stock*stockFactor,low_stock_limit:limit*limitFactor,
+notes:temp.notes
+};
+let {error}=await sb.from('acc_products').insert(o);
+if(error)return msg(error.message);
+['p-name','p-code','p-unit','p-carton-m2','p-pieces-carton','p-cartons-pallet'].forEach(x=>$(x).value='');
+$('p-cost').value=0;$('p-price').value=0;$('p-stock').value=0;$('p-limit').value=0;
+updateProductCategory();await loadAll();msg('تم حفظ المنتج وتحويل رصيده إلى الوحدة الأساسية');
 };
 
 /* المصاريف */
@@ -538,30 +672,45 @@ $('r-amount').value='';$('r-notes').value='';await loadAll();msg('تم تسجي�
 
 /* المشتريات */
 function selectedPurchaseProduct(){return products.find(x=>x.id===$('b-product').value)}
+function selectedPurchaseUnit(){return unitFactor(selectedPurchaseProduct(),$('b-unit').value)}
 function updatePurchasePreview(){
-let p=selectedPurchaseProduct(),q=Number($('b-qty').value),cost=Number($('b-cost').value);
+let p=selectedPurchaseProduct(),q=Number($('b-qty').value),cost=Number($('b-cost').value),factor=selectedPurchaseUnit();
 if(!p){$('purchase-preview').textContent='اختر المنتج والكمية والكلفة.';return}
-$('purchase-preview').textContent=`المخزون الحالي: ${p.stock_qty} ${p.unit} · إجمالي المادة: ${fmt(q*cost)} · كلفة الوحدة الحالية: ${fmt(p.purchase_cost)}`;
+if(!factor){$('purchase-preview').textContent='إعدادات تحويل المنتج غير مكتملة.';return}
+$('purchase-preview').textContent=`الكمية بعد التحويل: ${(q*factor).toLocaleString('en-US',{maximumFractionDigits:3})} ${p.unit} · إجمالي المادة: ${fmt(q*cost)} · كلفة الوحدة الأساسية بعد التحويل: ${fmt(cost/factor)} · المخزون الحالي: ${p.stock_qty} ${p.unit}`;
 }
-$('b-product').onchange=()=>{let p=selectedPurchaseProduct();if(p)$('b-cost').value=p.purchase_cost;updatePurchasePreview()};
+function refreshPurchaseUnits(){
+let p=selectedPurchaseProduct();fillUnitSelect('b-unit',p);
+if(p)$('b-cost').value=Number(p.purchase_cost||0)*Number(unitFactor(p,$('b-unit').value)||1);
+updatePurchasePreview();
+}
+$('b-product').onchange=refreshPurchaseUnits;
+$('b-unit').onchange=()=>{let p=selectedPurchaseProduct();if(p)$('b-cost').value=Number(p.purchase_cost||0)*Number(unitFactor(p,$('b-unit').value)||1);updatePurchasePreview()};
 $('b-qty').oninput=updatePurchasePreview;$('b-cost').oninput=updatePurchasePreview;
-function purchaseTotals(){return purchaseCart.reduce((a,x)=>{a.total+=x.qty*x.cost;return a},{total:0})}
+function purchaseTotals(){return purchaseCart.reduce((a,x)=>a+x.lineTotal,0)}
 function renderPurchaseCart(){
-$('purchase-cart-table').innerHTML=table(['المادة','الكمية','كلفة الوحدة','الإجمالي','إجراء'],purchaseCart.map((x,i)=>`<tr><td>${esc(x.name)}</td><td>${x.qty} ${esc(x.unit)}</td><td>${fmt(x.cost)}</td><td>${fmt(x.qty*x.cost)}</td><td><button class="btn danger small" onclick="removePurchaseItem(${i})">حذف</button></td></tr>`));
-$('purchase-count').textContent=purchaseCart.length;$('purchase-total').textContent=fmt(purchaseTotals().total);
+$('purchase-cart-table').innerHTML=table(['المادة','الكمية المدخلة','كلفة الوحدة','الإجمالي','إجراء'],purchaseCart.map((x,i)=>`<tr><td>${esc(x.name)}</td><td>${x.inputQty} ${esc(x.inputUnit)}</td><td>${fmt(x.inputCost)}</td><td>${fmt(x.lineTotal)}</td><td><button class="btn danger small" onclick="removePurchaseItem(${i})">حذف</button></td></tr>`));
+$('purchase-count').textContent=purchaseCart.length;$('purchase-total').textContent=fmt(purchaseTotals());
 }
 function removePurchaseItem(i){purchaseCart.splice(i,1);renderPurchaseCart()}
 $('add-purchase-item').onclick=()=>{
-let p=selectedPurchaseProduct(),q=Number($('b-qty').value),cost=Number($('b-cost').value);
-if(!p)return msg('اختر المنتج أولاً');if(!Number.isFinite(q)||q<=0)return msg('أدخل كمية صحيحة');if(!Number.isFinite(cost)||cost<0)return msg('أدخل كلفة صحيحة');
-let old=purchaseCart.find(x=>x.product_id===p.id);if(old){old.qty+=q;old.cost=cost}else purchaseCart.push({product_id:p.id,name:p.name,unit:p.unit,qty:q,cost});
+let p=selectedPurchaseProduct(),q=Number($('b-qty').value),cost=Number($('b-cost').value),factor=selectedPurchaseUnit();
+if(!p)return msg('اختر المنتج أولاً');
+if(!factor)return msg('إعدادات تحويل المنتج غير مكتملة. راجع إعدادات المنتج.');
+if(!Number.isFinite(q)||q<=0)return msg('أدخل كمية صحيحة');
+if(!Number.isFinite(cost)||cost<0)return msg('أدخل كلفة صحيحة');
+purchaseCart.push({
+product_id:p.id,name:p.name,unit:p.unit,qty:q*factor,cost:cost/factor,
+inputQty:q,inputUnit:unitLabel(p,$('b-unit').value),inputCost:cost,lineTotal:q*cost
+});
 renderPurchaseCart();$('b-qty').value=1;updatePurchasePreview();msg('تمت إضافة المادة إلى فاتورة الشراء');
 };
 $('clear-purchase-cart').onclick=()=>{if(purchaseCart.length&&confirm('هل تريد إفراغ فاتورة الشراء الحالية؟')){purchaseCart=[];renderPurchaseCart()}};
 $('add-purchase').onclick=async()=>{
 if(!purchaseCart.length)return msg('أضف مادة واحدة على الأقل إلى فاتورة الشراء');
-let paid=Number($('b-paid').value),total=purchaseTotals().total;
-if(!Number.isFinite(paid)||paid<0)return msg('أدخل مبلغاً صحيحاً للمدفوع');if(paid>total)return msg('المدفوع أكبر من إجمالي الفاتورة');
+let paid=Number($('b-paid').value),total=purchaseTotals();
+if(!Number.isFinite(paid)||paid<0)return msg('أدخل مبلغاً صحيحاً للمدفوع');
+if(paid>total)return msg('المدفوع أكبر من إجمالي الفاتورة');
 let supplier=$('b-supplier').value.trim();if(!supplier)return msg('أدخل اسم المجهز');
 let {data:b,error}=await sb.from('acc_purchases').insert({purchase_date:$('b-date').value,supplier,total,paid_amount:paid,notes:$('b-notes').value}).select().single();
 if(error)return msg('تعذر إنشاء فاتورة الشراء: '+error.message);
@@ -574,7 +723,7 @@ await loadAll();msg('تم تسجيل فاتورة الشراء بنجاح وزي
 
 /* عرض السجلات */
 async function renderProducts(){
-$('products-table').innerHTML=table(['المنتج','القسم','الكلفة','سعر البيع','المخزون','الحالة'],products.map(p=>`<tr><td>${esc(p.name)}</td><td>${p.category==='porcelain'?'بورسلين':p.category==='adhesive'?'لاصق':'أخرى'}</td><td>${fmt(p.purchase_cost)}</td><td>${fmt(p.sell_price)}</td><td>${p.stock_qty} ${esc(p.unit)}</td><td>${Number(p.stock_qty)<=Number(p.low_stock_limit)?'<span class="bad">منخفض</span>':'<span class="good">متوفر</span>'}</td></tr>`));
+$('products-table').innerHTML=table(['المنتج','القسم','الكلفة الأساسية','سعر البيع الأساسي','المخزون الأساسي','الحالة'],products.map(p=>`<tr><td>${esc(p.name)}</td><td>${p.category==='porcelain'?'بورسلين':p.category==='adhesive'?'لاصق':'أخرى'}</td><td>${fmt(p.purchase_cost)}</td><td>${fmt(p.sell_price)}</td><td>${Number(p.stock_qty).toLocaleString('en-US',{maximumFractionDigits:3})} ${esc(p.unit)}</td><td>${Number(p.stock_qty)<=Number(p.low_stock_limit)?'<span class="bad">منخفض</span>':'<span class="good">متوفر</span>'}</td></tr>`));
 }
 async function renderSales(){
 let s=await query('acc_sales');
@@ -638,106 +787,37 @@ let remaining=totalPurchases-totalInvoicePaid-totalPayments;
 $('supplier-statement').innerHTML=`<div class="panel"><h3>كشف حساب: ${esc(name)}</h3><div class="grid"><div class="metric"><span>إجمالي المشتريات</span><strong>${fmt(totalPurchases)}</strong></div><div class="metric"><span>المدفوع في الفواتير</span><strong>${fmt(totalInvoicePaid)}</strong></div><div class="metric"><span>التسديدات الإضافية</span><strong>${fmt(totalPayments)}</strong></div><div class="metric"><span>الرصيد المتبقي</span><strong class="${remaining>0?'bad':'good'}">${fmt(remaining)}</strong></div></div><h3 class="report-heading">حركة الحساب</h3>${table(['التاريخ','النوع','المستحق','المدفوع','الرصيد بعد الحركة','ملاحظات'],body?[body]:[])}</div>`;
 };
 
-/* التقارير المطورة */
+/* التقارير */
 async function fetchReportExtras(from,to){
-  // أولاً: جلب فواتير البيع حسب التاريخ
-  const {data:sales,error:salesError}=await sb
-    .from('acc_sales')
-    .select('id')
-    .gte('sale_date',from)
-    .lte('sale_date',to)
-    .limit(10000);
-
-  if(salesError) throw salesError;
-
-  const saleIds=(sales||[]).map(x=>x.id);
-
-  // ثانياً: جلب تفاصيل المواد المرتبطة بالفواتير
-  let items=[];
-
-  if(saleIds.length){
-    const {data,error}=await sb
-      .from('acc_sale_items')
-      .select('product_name,qty,unit,unit_price,line_total,sale_id')
-      .in('sale_id',saleIds)
-      .limit(10000);
-
-    if(error) throw error;
-    items=data||[];
-  }
-
-  // ثالثاً: جلب حركة المخزون وتسديدات المجهزين
-  const [movements,payments]=await Promise.all([
-    sb.from('acc_stock_movements')
-      .select('product_name,movement_date,movement_type,qty_change,notes')
-      .gte('movement_date',from)
-      .lte('movement_date',to)
-      .order('movement_date',{ascending:true})
-      .limit(10000),
-
-    sb.from('acc_supplier_payments')
-      .select('supplier_name,amount,payment_date,payment_method,notes')
-      .gte('payment_date',from)
-      .lte('payment_date',to)
-      .order('payment_date',{ascending:true})
-      .limit(5000)
-  ]);
-
-  if(movements.error) throw movements.error;
-  if(payments.error) throw payments.error;
-
-  return {
-    items,
-    movements:movements.data||[],
-    payments:payments.data||[]
-  };
+const {data:sales,error:salesError}=await sb.from('acc_sales').select('id').gte('sale_date',from).lte('sale_date',to).limit(10000);
+if(salesError)throw salesError;
+const saleIds=(sales||[]).map(x=>x.id);
+let items=[];
+if(saleIds.length){
+const {data,error}=await sb.from('acc_sale_items').select('product_name,qty,unit,unit_price,line_total,sale_id').in('sale_id',saleIds).limit(10000);
+if(error)throw error;items=data||[];
 }
-  
-// تجميع المواد الأكثر مبيعاً
+const [movements,payments]=await Promise.all([
+sb.from('acc_stock_movements').select('product_name,movement_date,movement_type,qty_change,notes').gte('movement_date',from).lte('movement_date',to).order('movement_date',{ascending:true}).limit(10000),
+sb.from('acc_supplier_payments').select('supplier_name,amount,payment_date,payment_method,notes').gte('payment_date',from).lte('payment_date',to).order('payment_date',{ascending:true}).limit(5000)
+]);
+if(movements.error)throw movements.error;if(payments.error)throw payments.error;
+return {items,movements:movements.data||[],payments:payments.data||[]};
+}
 function groupTopProducts(items){
-  const map={};
-
-  (items||[]).forEach(x=>{
-    const name=x.product_name||'مادة غير معروفة';
-    const unit=x.unit||'وحدة';
-    const key=name+'|'+unit;
-
-    if(!map[key]){
-      map[key]={
-        name,
-        unit,
-        qty:0,
-        sales:0
-      };
-    }
-
-    const qty=Number(x.qty||0);
-    const price=Number(x.line_total??(qty*Number(x.unit_price||0)));
-
-    map[key].qty+=qty;
-    map[key].sales+=price;
-  });
-
-  return Object.values(map)
-    .sort((a,b)=>b.qty-a.qty)
-    .slice(0,10);
+const map={};
+(items||[]).forEach(x=>{
+const name=x.product_name||'مادة غير معروفة',unit=x.unit||'وحدة',key=name+'|'+unit;
+if(!map[key])map[key]={name,unit,qty:0,sales:0};
+const qty=Number(x.qty||0),price=Number(x.line_total??(qty*Number(x.unit_price||0)));
+map[key].qty+=qty;map[key].sales+=price;
+});
+return Object.values(map).sort((a,b)=>b.qty-a.qty).slice(0,10);
 }
-
-// ترجمة أنواع حركة المخزون
 function movementLabel(type){
-  const labels={
-    purchase:'شراء',
-    sale:'بيع',
-    adjustment:'تعديل مخزون',
-    return:'مرتجع',
-    opening:'رصيد افتتاحي',
-    purchase_return:'إرجاع مشتريات',
-    sale_return:'إرجاع مبيعات'
-  };
-
-  return labels[type]||type||'حركة أخرى';
+const labels={purchase:'شراء',sale:'بيع',adjustment:'تعديل مخزون',return:'مرتجع',opening:'رصيد افتتاحي',purchase_return:'إرجاع مشتريات',sale_return:'إرجاع مبيعات'};
+return labels[type]||type||'حركة أخرى';
 }
-
 async function generateReport(f,t){
 if(!f||!t||f>t)return msg('حدد فترة صحيحة');
 $('report-result').innerHTML='<p class="muted">جارٍ استخراج التقرير...</p>';
@@ -795,15 +875,14 @@ ${table(['التاريخ','المجهز','المبلغ','طريقة الدفع',
 ملاحظات محاسبية:
 <br>• صافي الربح = الربح الإجمالي من المبيعات − المصاريف المسجلة.
 <br>• المشتريات معروضة بصورة مستقلة ولا تُخصم مرة ثانية من صافي الربح، لأن تكلفة البضاعة المباعة محسوبة ضمن تكلفة المبيعات.
-<br>• ديون الزبائن وأرصدة المجهزين في هذا القسم تمثل الأرصدة الحالية وقت استخراج التقرير، وليست رصيداً تاريخياً في نهاية الفترة.
-<br>• حركة المخزون والمواد الأكثر مبيعاً تعتمد على سجلات التفاصيل والحركات المتاحة في قاعدة البيانات.
+<br>• ديون الزبائن وأرصدة المجهزين تمثل الأرصدة الحالية وقت استخراج التقرير.
+<br>• كميات البورسلين تظهر في التقارير بوحدة المتر المربع، واللاصق بوحدة القطعة.
 </div>
 </div>`;
 }catch(e){$('report-result').innerHTML='';msg('تعذر استخراج التقرير: '+e.message)}
 }
 function printReport(){
-document.body.classList.add('report-printing');
-window.print();
+document.body.classList.add('report-printing');window.print();
 setTimeout(()=>document.body.classList.remove('report-printing'),700);
 }
 $('run-report').onclick=()=>generateReport($('report-from').value,$('report-to').value);
@@ -850,8 +929,8 @@ let c=companyInfo(),lines=items||[],sum=lines.reduce((a,x)=>a+Number(x.line_tota
 $('invoice-print').innerHTML=`
 <h1>شركة إعمار تاج الدين</h1><div style="text-align:center">فاتورة مبيعات</div>
 <div class="inv-meta"><span>رقم الفاتورة: ${s.sale_no}</span><span>التاريخ: ${esc(s.sale_date)}</span><span>الزبون: ${esc(s.customer_name||'نقدي')}</span></div>
-<table><thead><tr><th>المادة</th><th>الكمية</th><th>الوحدة</th><th>سعر الوحدة</th><th>المجموع</th></tr></thead>
-<tbody>${lines.map(x=>`<tr><td>${esc(x.product_name)}</td><td>${x.qty}</td><td>${esc(x.unit)}</td><td>${fmt(x.unit_price)}</td><td>${fmt(x.line_total??Number(x.qty)*Number(x.unit_price))}</td></tr>`).join('')}</tbody></table>
+<table><thead><tr><th>المادة</th><th>الكمية</th><th>الوحدة الأساسية</th><th>سعر الوحدة الأساسية</th><th>المجموع</th></tr></thead>
+<tbody>${lines.map(x=>`<tr><td>${esc(x.product_name)}</td><td>${Number(x.qty).toLocaleString('en-US',{maximumFractionDigits:3})}</td><td>${esc(x.unit)}</td><td>${fmt(x.unit_price)}</td><td>${fmt(x.line_total??Number(x.qty)*Number(x.unit_price))}</td></tr>`).join('')}</tbody></table>
 <div class="inv-total">الإجمالي: ${fmt(sum)}<br>المدفوع: ${fmt(s.paid_amount)}<br>المتبقي: ${fmt(sum-Number(s.paid_amount))}</div>
 <div class="inv-foot">العنوان: ${esc(c.address)}<br>هواتف البورسلين: ${esc(c.phones[0])} · ${esc(c.phones[1])}<br>هواتف المواد: ${esc(c.phones[2])} · ${esc(c.phones[3])}<br><br>شكراً لتعاملكم معنا</div>`;
 window.print();
