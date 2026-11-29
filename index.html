@@ -229,7 +229,45 @@ header{padding:14px}
 <div id="product-unit-note" class="notice" style="margin-top:10px">اختر القسم لإظهار وحدات القياس المناسبة.</div>
 <div class="actions"><button class="btn primary" id="add-product">حفظ المنتج</button></div>
 </div>
-<div class="panel"><h2>المنتجات والمخزون</h2><div id="products-table" class="tablewrap"></div></div>
+<div class="panel">
+<h2>المنتجات والمخزون</h2>
+<div id="products-table" class="tablewrap"></div>
+</div>
+
+<div class="panel hidden" id="product-details">
+<div class="topline">
+<h2 id="detail-name">تفاصيل المادة</h2>
+<button class="btn" onclick="closeProductDetails()">رجوع للمخزون</button>
+</div>
+
+<div class="grid" style="margin-top:12px">
+<div class="metric">
+<span>الرصيد بالمتر المربع</span>
+<strong id="detail-m2">0</strong>
+</div>
+<div class="metric">
+<span>ما يعادل كراتين</span>
+<strong id="detail-cartons">0</strong>
+</div>
+<div class="metric">
+<span>ما يعادل طبليات</span>
+<strong id="detail-pallets">0</strong>
+</div>
+<div class="metric">
+<span>عدد القطع</span>
+<strong id="detail-pieces">0</strong>
+</div>
+</div>
+
+<div class="panel">
+<h2>معلومات التعبئة</h2>
+<div id="detail-packaging"></div>
+</div>
+
+<div class="panel">
+<h2>حركة المادة</h2>
+<div id="detail-movements" class="tablewrap"></div>
+</div>
 </div>
 
 <div id="page-expenses" class="hidden">
@@ -936,7 +974,143 @@ $('invoice-print').innerHTML=`
 window.print();
 }catch(e){msg('تعذر تجهيز الفاتورة: '+e.message)}
 }
-loadCompanySettings();renderCart();renderPurchaseCart();config();
+/* تفاصيل المادة وحركة المخزون */
+
+function numberText(n){
+return Number(n||0).toLocaleString('en-US',{
+maximumFractionDigits:3
+});
+}
+
+function closeProductDetails(){
+$('product-details').classList.add('hidden');
+$('products-table').parentElement.classList.remove('hidden');
+}
+
+async function openProductDetails(id){
+try{
+let p=products.find(x=>String(x.id)===String(id));
+if(!p)return msg('لم يتم العثور على المادة');
+
+$('product-details').classList.remove('hidden');
+$('products-table').parentElement.classList.add('hidden');
+
+$('detail-name').textContent=p.name;
+$('detail-movements').innerHTML='<div class="empty">جارٍ تحميل حركة المادة...</div>';
+
+let stock=Number(p.stock_qty||0);
+let meta=productMeta(p);
+
+if(p.category==='porcelain'){
+if(meta &&
+Number(meta.cartonM2)>0 &&
+Number(meta.piecesPerCarton)>0 &&
+Number(meta.cartonsPerPallet)>0){
+
+let cartonM2=Number(meta.cartonM2);
+let pieces=Number(meta.piecesPerCarton);
+let cartonsPallet=Number(meta.cartonsPerPallet);
+let palletM2=cartonM2*cartonsPallet;
+
+$('detail-m2').textContent=numberText(stock)+' م²';
+$('detail-cartons').textContent=numberText(stock/cartonM2);
+$('detail-pallets').textContent=numberText(stock/palletM2);
+$('detail-pieces').textContent=numberText(stock/(cartonM2/pieces));
+
+$('detail-packaging').innerHTML=`
+<p>المتر المربع في الكارتونة: <b>${numberText(cartonM2)}</b></p>
+<p>القطع في الكارتونة: <b>${numberText(pieces)}</b></p>
+<p>الكراتين في الباليت: <b>${numberText(cartonsPallet)}</b></p>
+<p>المتر المربع في الباليت: <b>${numberText(palletM2)}</b></p>
+`;
+}else{
+$('detail-m2').textContent=numberText(stock)+' م²';
+$('detail-cartons').textContent='غير محدد';
+$('detail-pallets').textContent='غير محدد';
+$('detail-pieces').textContent='غير محدد';
+$('detail-packaging').innerHTML=
+'<div class="notice">إعدادات تعبئة هذه المادة غير موجودة. لا يمكن حساب الكراتين والطبليات دون إدخال بيانات العبوة.</div>';
+}
+}else{
+$('detail-m2').textContent='—';
+$('detail-cartons').textContent='—';
+$('detail-pallets').textContent='—';
+$('detail-pieces').textContent=p.category==='adhesive'?numberText(stock):'—';
+
+$('detail-packaging').innerHTML=p.category==='adhesive'
+?'<p>الباليت الواحد = 96 قطعة</p><p>الرصيد الحالي: <b>'+numberText(stock)+' قطعة</b>، أي <b>'+numberText(stock/96)+' باليت</b></p>'
+:'وحدة التخزين: '+esc(p.unit);
+}
+
+let {data:movements,error}=await sb
+.from('acc_stock_movements')
+.select('movement_date,movement_type,qty_change,notes,reference_id')
+.eq('product_id',p.id)
+.order('movement_date',{ascending:false})
+.limit(500);
+
+if(error)throw error;
+
+let rows=(movements||[]).map(m=>{
+let qty=Number(m.qty_change||0);
+let qtyText=numberText(qty)+' '+esc(p.unit);
+
+if(p.category==='porcelain'&&meta&&Number(meta.cartonM2)>0){
+let cartonM2=Number(meta.cartonM2);
+let pallets=Number(meta.cartonsPerPallet);
+let extra=`<br><span class="muted">ما يعادل ${numberText(qty/cartonM2)} كارتونة`;
+if(pallets>0)extra+=` · ${numberText(qty/(cartonM2*pallets))} باليت`;
+extra+='</span>';
+qtyText+=extra;
+}else if(p.category==='adhesive'){
+qtyText+=`<br><span class="muted">ما يعادل ${numberText(qty/96)} باليت</span>`;
+}
+
+let label=movementLabel(m.movement_type);
+let color=qty>0?'good':qty<0?'bad':'muted';
+
+return `<tr>
+<td>${esc(m.movement_date||'-')}</td>
+<td>${esc(label)}</td>
+<td class="${color}">${qty>0?'+':''}${qtyText}</td>
+<td>${esc(m.notes||'-')}</td>
+</tr>`;
+});
+
+$('detail-movements').innerHTML=table(
+['التاريخ','نوع الحركة','الكمية المتغيرة','ملاحظات'],
+rows
+);
+
+}catch(e){
+msg('تعذر عرض تفاصيل المادة: '+e.message);
+}
+}
+
+/* جعل اسم المنتج قابلاً للضغط */
+async function renderProducts(){
+$('products-table').innerHTML=table(
+['المنتج','القسم','الكلفة الأساسية','سعر البيع الأساسي','المخزون الأساسي','الحالة'],
+products.map(p=>`
+<tr>
+<td>
+<button class="btn gold small"
+onclick="openProductDetails('${p.id}')">
+${esc(p.name)}
+</button>
+</td>
+<td>${p.category==='porcelain'?'بورسلين':p.category==='adhesive'?'لاصق':'أخرى'}</td>
+<td>${fmt(p.purchase_cost)}</td>
+<td>${fmt(p.sell_price)}</td>
+<td>${numberText(p.stock_qty)} ${esc(p.unit)}</td>
+<td>${Number(p.stock_qty)<=Number(p.low_stock_limit)
+?'<span class="bad">منخفض</span>'
+:'<span class="good">متوفر</span>'}</td>
+</tr>
+`)
+);
+}
+  loadCompanySettings();renderCart();renderPurchaseCart();config();
 </script>
 </body>
 </html>
