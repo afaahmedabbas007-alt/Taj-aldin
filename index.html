@@ -428,11 +428,34 @@ await loadAll();
 }
 
 async function query(table,cols='*'){
-let sort=table==='acc_products'||table==='acc_customers'||table==='acc_v_customer_balances'?'name':
-table.includes('expenses')?'expense_date':
-table.includes('purchases')?'purchase_date':
-table==='acc_customer_receipts'?'receipt_date':'sale_date';
-let {data,error}=await sb.from(table).select(cols).order(sort,{ascending:false}).limit(500);
+let sort='sale_date';
+
+if(
+table==='acc_products'||
+table==='acc_customers'||
+table==='acc_v_customer_balances'
+){
+sort='name';
+}
+else if(table==='acc_expenses'){
+sort='expense_date';
+}
+else if(table==='acc_purchases'){
+sort='purchase_date';
+}
+else if(table==='acc_supplier_payments'){
+sort='payment_date';
+}
+else if(table==='acc_customer_receipts'){
+sort='receipt_date';
+}
+
+let {data,error}=await sb
+.from(table)
+.select(cols)
+.order(sort,{ascending:false})
+.limit(500);
+
 if(error)throw error;
 return data||[];
 }
