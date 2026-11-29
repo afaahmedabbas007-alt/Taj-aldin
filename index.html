@@ -234,6 +234,54 @@ header{padding:14px}
 <div id="products-table" class="tablewrap"></div>
 </div>
 
+<div class="panel">
+  <h2>تسجيل تلف أو كسر في المخزون</h2>
+
+  <div class="formgrid">
+    <label>المادة
+      <select id="damage-product">
+        <option value="">اختر المادة</option>
+      </select>
+    </label>
+
+    <label>وحدة التلف
+      <select id="damage-unit"></select>
+    </label>
+
+    <label>الكمية التالفة
+      <input id="damage-qty" type="number" min="0.001" step="0.001" value="1">
+    </label>
+
+    <label>تاريخ التلف
+      <input id="damage-date" type="date">
+    </label>
+
+    <label style="grid-column:1/-1">سبب التلف أو الكسر
+      <input id="damage-reason" placeholder="مثلاً كسر أثناء النقل أو التخزين">
+    </label>
+  </div>
+
+  <div id="damage-preview" class="notice" style="margin-top:12px">
+    اختر المادة والكمية لعرض قيمة التلف.
+  </div>
+
+  <label style="margin-top:12px">
+    <input id="damage-expense" type="checkbox" checked style="width:auto">
+    احتساب قيمة التلف ضمن المصاريف وصافي الربح
+  </label>
+
+  <div class="actions">
+    <button class="btn primary" id="save-damage">تسجيل التلف وخصمه من المخزون</button>
+  </div>
+</div>
+
+<div class="panel">
+  <h2>سجل التلف والكسر</h2>
+  <div id="damage-table" class="tablewrap">
+    <div class="empty">سيظهر سجل التلف هنا.</div>
+  </div>
+</div>
+
 <div class="panel hidden" id="product-details">
 <div class="topline">
 <h2 id="detail-name">تفاصيل المادة</h2>
