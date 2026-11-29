@@ -51,11 +51,13 @@ small{color:#667085}
 <input id="password" type="password" placeholder="كلمة المرور">
 <button onclick="signIn()">دخول</button>
 <p id="loginmsg"></p>
- <div id="resetBox" class="hidden">
-  <h3>تعيين كلمة مرور جديدة</h3>
-  <input id="newPassword" type="password" placeholder="كلمة المرور الجديدة">
-  <button onclick="updatePassword()">حفظ كلمة المرور</button>
-  <p id="resetMsg"></p>
+
+<div id="resetBox" class="hidden">
+<h3>تعيين كلمة مرور جديدة</h3>
+<input id="newPassword" type="password" placeholder="كلمة المرور الجديدة">
+<input id="confirmPassword" type="password" placeholder="تأكيد كلمة المرور الجديدة">
+<button onclick="updatePassword()">حفظ كلمة المرور</button>
+<p id="resetMsg"></p>
 </div>
 </section>
 
@@ -142,128 +144,249 @@ small{color:#667085}
 
 <script>
 let db=null,products=[];
+let recoveryMode=false;
+let authListener=null;
 
 function connect(){
  const u=document.getElementById('url').value.trim();
  const k=document.getElementById('key').value.trim();
- if(!u.startsWith('https://')||!k){alert('أدخل رابط المشروع والمفتاح العام');return}
+
+ if(!u.startsWith('https://')||!k){
+   alert('أدخل رابط المشروع والمفتاح العام');
+   return;
+ }
+
  localStorage.setItem('taj_url',u);
  localStorage.setItem('taj_key',k);
  startConnection();
 }
+
 async function startConnection(){
  const u=localStorage.getItem('taj_url');
  const k=localStorage.getItem('taj_key');
+
  if(!u||!k)return;
+
+ if(!window.supabase){
+   document.getElementById('setupmsg').textContent='تعذر تحميل خدمة الاتصال. حدّث الصفحة وحاول مرة أخرى.';
+   return;
+ }
 
  db=supabase.createClient(u,k,{
    auth:{
      detectSessionInUrl:true,
-     flowType:'implicit'
+     flowType:'implicit',
+     persistSession:true,
+     autoRefreshToken:true
    }
  });
 
  document.getElementById('setup').classList.add('hidden');
  document.getElementById('login').classList.remove('hidden');
+ document.getElementById('app').classList.add('hidden');
+
+ if(authListener){
+   authListener.subscription.unsubscribe();
+ }
+
+ authListener=db.auth.onAuthStateChange((event,session)=>{
+   if(event==='PASSWORD_RECOVERY'){
+     recoveryMode=true;
+     document.getElementById('app').classList.add('hidden');
+     document.getElementById('login').classList.remove('hidden');
+     document.getElementById('resetBox').classList.remove('hidden');
+     document.getElementById('loginmsg').textContent='أدخل كلمة المرور الجديدة';
+     document.getElementById('resetMsg').textContent='';
+   }
+ });
+
+ const hash=window.location.hash||'';
+ const isRecoveryLink=hash.includes('type=recovery');
+
+ if(hash.includes('error_description=')){
+   document.getElementById('loginmsg').textContent=
+     decodeURIComponent(hash.split('error_description=')[1].split('&')[0].replace(/\+/g,' '));
+   return;
+ }
 
  const {data,error}=await db.auth.getSession();
 
- if(data.session && window.location.hash.includes('type=recovery')){
-   document.getElementById('resetBox').classList.remove('hidden');
-   document.getElementById('loginmsg').textContent='أدخل كلمة المرور الجديدة';
+ if(error){
+   document.getElementById('loginmsg').textContent=error.message;
+   return;
+ }
+
+ if(isRecoveryLink){
+   if(data.session){
+     recoveryMode=true;
+     document.getElementById('resetBox').classList.remove('hidden');
+     document.getElementById('loginmsg').textContent='أدخل كلمة المرور الجديدة';
+   }else{
+     document.getElementById('loginmsg').textContent='تعذر التحقق من رابط الاستعادة. اطلب رابطاً جديداً.';
+   }
+   return;
+ }
+
+ if(data.session){
+   await openApp();
  }
 }
+
 async function signIn(){
+ if(recoveryMode){
+   alert('أكمل تغيير كلمة المرور أولاً');
+   return;
+ }
+
  const {data,error}=await db.auth.signInWithPassword({
- email:document.getElementById('email').value.trim(),
- password:document.getElementById('password').value
+   email:document.getElementById('email').value.trim(),
+   password:document.getElementById('password').value
  });
- if(error){document.getElementById('loginmsg').textContent=error.message;return}
+
+ if(error){
+   document.getElementById('loginmsg').textContent=error.message;
+   return;
+ }
+
  await openApp();
-} async function updatePassword(){
-  const newPassword = document.getElementById('newPassword').value;
-  const msg = document.getElementById('resetMsg');
-
-  if(newPassword.length < 6){
-    msg.textContent = 'كلمة المرور يجب أن تكون 6 أحرف على الأقل';
-    return;
-  }
-
-  const { data, error } = await db.auth.updateUser({
-    password: newPassword
-  });
-
-  if(error){
-    msg.textContent = error.message;
-  } else {
-    msg.textContent = 'تم تغيير كلمة المرور بنجاح';
-    document.getElementById('resetBox').classList.add('hidden');
-  }
 }
+
+async function updatePassword(){
+ const newPassword=document.getElementById('newPassword').value;
+ const confirmPassword=document.getElementById('confirmPassword').value;
+ const msg=document.getElementById('resetMsg');
+
+ if(newPassword.length<6){
+   msg.textContent='كلمة المرور يجب أن تكون 6 أحرف على الأقل';
+   return;
+ }
+
+ if(newPassword!==confirmPassword){
+   msg.textContent='كلمتا المرور غير متطابقتين';
+   return;
+ }
+
+ const {data,error}=await db.auth.updateUser({
+   password:newPassword
+ });
+
+ if(error){
+   msg.textContent='تعذر تغيير كلمة المرور: '+error.message;
+   return;
+ }
+
+ recoveryMode=false;
+ msg.textContent='تم تغيير كلمة المرور بنجاح';
+ document.getElementById('newPassword').value='';
+ document.getElementById('confirmPassword').value='';
+
+ history.replaceState(null,document.title,window.location.pathname+window.location.search);
+
+ alert('تم تغيير كلمة المرور بنجاح. سيتم فتح البرنامج الآن.');
+ await openApp();
+}
+
 async function openApp(){
  document.getElementById('login').classList.add('hidden');
+ document.getElementById('resetBox').classList.add('hidden');
  document.getElementById('app').classList.remove('hidden');
  await refresh();
 }
+
 async function logout(){
  await db.auth.signOut();
  location.reload();
 }
+
 function show(id){
  document.querySelectorAll('.page').forEach(x=>x.classList.add('hidden'));
  document.getElementById(id).classList.remove('hidden');
+
  if(id==='stock')loadStock();
  if(id==='customers')loadCustomers();
  if(id==='expenses')loadExpenses();
  if(id==='products')loadProducts();
 }
-function money(n){return Number(n||0).toLocaleString('en-US')+' د.ع'}
-function monthStart(){
- let d=new Date();return new Date(d.getFullYear(),d.getMonth(),1).toISOString().slice(0,10);
+
+function money(n){
+ return Number(n||0).toLocaleString('en-US')+' د.ع';
 }
+
+function monthStart(){
+ let d=new Date();
+ return new Date(d.getFullYear(),d.getMonth(),1).toISOString().slice(0,10);
+}
+
 async function refresh(){
  await loadProducts();
+
  const start=monthStart();
  const {data:sales}=await db.from('acc_sales').select('id,total').gte('sale_date',start);
  const {data:items}=await db.from('acc_sale_items').select('line_cost,sale_id');
  const {data:expenses}=await db.from('acc_expenses').select('amount').gte('expense_date',start);
+
  let st=(sales||[]).reduce((a,x)=>a+Number(x.total),0);
  let ids=new Set((sales||[]).map(x=>x.id));
  let cost=(items||[]).filter(x=>ids.has(x.sale_id)).reduce((a,x)=>a+Number(x.line_cost),0);
  let ex=(expenses||[]).reduce((a,x)=>a+Number(x.amount),0);
+
  document.getElementById('salesTotal').textContent=money(st);
  document.getElementById('profitTotal').textContent=money(st-cost);
  document.getElementById('expenseTotal').textContent=money(ex);
  document.getElementById('netTotal').textContent=money(st-cost-ex);
 }
+
 async function loadProducts(){
  const {data,error}=await db.from('acc_products').select('*').order('name');
- if(error){alert('خطأ تحميل المنتجات: '+error.message);return}
+
+ if(error){
+   alert('خطأ تحميل المنتجات: '+error.message);
+   return;
+ }
+
  products=data||[];
+
  document.getElementById('productList').innerHTML=products.map(p=>
  `<div class="card">${p.name} | ${p.category==='porcelain'?'بورسلين':p.category==='adhesive'?'لاصق':'أخرى'}<br>
- الكمية: ${p.stock_qty} ${p.unit}<br>الشراء: ${money(p.purchase_cost)} | البيع: ${money(p.sell_price)}</div>`).join('')||'لا توجد منتجات';
+ الكمية: ${p.stock_qty} ${p.unit}<br>الشراء: ${money(p.purchase_cost)} | البيع: ${money(p.sell_price)}</div>`
+ ).join('')||'لا توجد منتجات';
+
  document.getElementById('sproduct').innerHTML=products.map(p=>
- `<option value="${p.id}">${p.name} - ${p.stock_qty} ${p.unit}</option>`).join('');
+ `<option value="${p.id}">${p.name} - ${p.stock_qty} ${p.unit}</option>`
+ ).join('');
 }
+
 async function addProduct(){
  const name=document.getElementById('pname').value.trim();
  const qty=Number(document.getElementById('pqty').value||0);
- if(!name||qty<0){alert('تحقق من اسم المنتج والكمية');return}
+
+ if(!name||qty<0){
+   alert('تحقق من اسم المنتج والكمية');
+   return;
+ }
+
  const row={
- name,code:document.getElementById('pcode').value,
- category:document.getElementById('pcat').value,
- unit:document.getElementById('punit').value||'قطعة',
- purchase_cost:Number(document.getElementById('pcost').value||0),
- sell_price:Number(document.getElementById('pprice').value||0),
- stock_qty:qty
+   name,
+   code:document.getElementById('pcode').value,
+   category:document.getElementById('pcat').value,
+   unit:document.getElementById('punit').value||'قطعة',
+   purchase_cost:Number(document.getElementById('pcost').value||0),
+   sell_price:Number(document.getElementById('pprice').value||0),
+   stock_qty:qty
  };
+
  const {error}=await db.from('acc_products').insert(row);
- if(error){alert(error.message);return}
+
+ if(error){
+   alert(error.message);
+   return;
+ }
+
  alert('تم حفظ المنتج');
  document.querySelectorAll('#products input').forEach(x=>x.value='');
  await refresh();
 }
+
 async function addSale(){
  const id=document.getElementById('sproduct').value;
  const p=products.find(x=>x.id===id);
@@ -271,75 +394,138 @@ async function addSale(){
  const price=Number(document.getElementById('sprice').value);
  const paid=Number(document.getElementById('spaid').value||0);
  const customer=document.getElementById('scustomer').value.trim();
- if(!p||qty<=0||price<0||qty>Number(p.stock_qty)){alert('تحقق من المنتج والكمية والمخزون');return}
- const total=qty*price;
- if(paid<0||paid>total){alert('المبلغ المستلم يجب ألا يتجاوز إجمالي البيع');return}
- const {data:s,error}=await db.from('acc_sales').insert({
- customer_name:customer||null,category:p.category,total,paid_amount:paid
- }).select().single();
- if(error){alert(error.message);return}
- const {error:itemError}=await db.from('acc_sale_items').insert({
- sale_id:s.id,product_id:p.id,product_name:p.name,qty,unit:p.unit,
- unit_price:price,unit_cost:p.purchase_cost
- });
- if(itemError){
- alert('تم إنشاء فاتورة لكن تعذرت إضافة تفاصيلها. لا تكرر البيع قبل مراجعة الفاتورة: '+itemError.message);
- return;
+
+ if(!p||qty<=0||price<0||qty>Number(p.stock_qty)){
+   alert('تحقق من المنتج والكمية والمخزون');
+   return;
  }
+
+ const total=qty*price;
+
+ if(paid<0||paid>total){
+   alert('المبلغ المستلم يجب ألا يتجاوز إجمالي البيع');
+   return;
+ }
+
+ const {data:s,error}=await db.from('acc_sales').insert({
+   customer_name:customer||null,
+   category:p.category,
+   total,
+   paid_amount:paid
+ }).select().single();
+
+ if(error){
+   alert(error.message);
+   return;
+ }
+
+ const {error:itemError}=await db.from('acc_sale_items').insert({
+   sale_id:s.id,
+   product_id:p.id,
+   product_name:p.name,
+   qty,
+   unit:p.unit,
+   unit_price:price,
+   unit_cost:p.purchase_cost
+ });
+
+ if(itemError){
+   alert('تم إنشاء فاتورة لكن تعذرت إضافة تفاصيلها. لا تكرر البيع قبل مراجعة الفاتورة: '+itemError.message);
+   return;
+ }
+
  alert('تم تسجيل البيع. رقم الفاتورة: '+s.sale_no);
  document.getElementById('sqty').value='';
  document.getElementById('spaid').value='';
  await refresh();
 }
+
 async function addExpense(){
  const amount=Number(document.getElementById('eamount').value);
  const desc=document.getElementById('edesc').value.trim();
- if(amount<=0||!desc){alert('أدخل وصف المصروف ومبلغه');return}
+
+ if(amount<=0||!desc){
+   alert('أدخل وصف المصروف ومبلغه');
+   return;
+ }
+
  const {error}=await db.from('acc_expenses').insert({
- expense_date:document.getElementById('edate').value||undefined,
- category:document.getElementById('ecat').value||'عام',
- description:desc,amount
+   expense_date:document.getElementById('edate').value||undefined,
+   category:document.getElementById('ecat').value||'عام',
+   description:desc,
+   amount
  });
- if(error){alert(error.message);return}
+
+ if(error){
+   alert(error.message);
+   return;
+ }
+
  alert('تم تسجيل المصروف');
  document.getElementById('edesc').value='';
  document.getElementById('eamount').value='';
- await refresh();loadExpenses();
+ await refresh();
+ loadExpenses();
 }
+
 async function loadExpenses(){
  const {data,error}=await db.from('acc_expenses').select('*').order('expense_date',{ascending:false}).limit(50);
+
  if(error)return;
+
  document.getElementById('expenseList').innerHTML=(data||[]).map(x=>
- `<div class="card">${x.expense_date} - ${x.description}<br>${x.category} | ${money(x.amount)}</div>`).join('')||'لا توجد مصاريف';
+ `<div class="card">${x.expense_date} - ${x.description}<br>${x.category} | ${money(x.amount)}</div>`
+ ).join('')||'لا توجد مصاريف';
 }
+
 async function addCustomer(){
  const name=document.getElementById('cname').value.trim();
- if(!name){alert('أدخل اسم الزبون');return}
+
+ if(!name){
+   alert('أدخل اسم الزبون');
+   return;
+ }
+
  const {error}=await db.from('acc_customers').insert({
- name,phone:document.getElementById('cphone').value,
- address:document.getElementById('caddress').value
+   name,
+   phone:document.getElementById('cphone').value,
+   address:document.getElementById('caddress').value
  });
- if(error){alert(error.message);return}
+
+ if(error){
+   alert(error.message);
+   return;
+ }
+
  alert('تم حفظ الزبون');
  document.getElementById('cname').value='';
  loadCustomers();
 }
+
 async function loadCustomers(){
  const {data,error}=await db.from('acc_v_customer_balances').select('*').order('name');
- if(error){document.getElementById('customerList').textContent=error.message;return}
+
+ if(error){
+   document.getElementById('customerList').textContent=error.message;
+   return;
+ }
+
  document.getElementById('customerList').innerHTML=(data||[]).map(c=>
- `<div class="card">${c.name}<br>${c.phone||''}<br>الرصيد: ${money(c.balance)}</div>`).join('')||'لا يوجد زبائن';
+ `<div class="card">${c.name}<br>${c.phone||''}<br>الرصيد: ${money(c.balance)}</div>`
+ ).join('')||'لا يوجد زبائن';
 }
+
 async function loadStock(){
  await loadProducts();
+
  document.getElementById('stockList').innerHTML=products.map(p=>
- `<div class="card">${p.name}<br>المخزون: <b>${p.stock_qty} ${p.unit}</b></div>`).join('')||'لا توجد منتجات';
+ `<div class="card">${p.name}<br>المخزون: <b>${p.stock_qty} ${p.unit}</b></div>`
+ ).join('')||'لا توجد منتجات';
 }
-window.addEventListener('load',async()=>{
- if(localStorage.getItem('taj_url'))startConnection();
- if(db){
- const {data}=await db.auth.getSession();
- if(data.session)await openApp();
+
+window.addEventListener('load',()=>{
+ if(localStorage.getItem('taj_url')){
+   startConnection();
  }
 });
 </script>
