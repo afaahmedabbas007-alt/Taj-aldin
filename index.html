@@ -168,9 +168,13 @@ function connect(){
 }
 
 async function startConnection(){
- const u=localStorage.getItem('taj_url');
+ let u=localStorage.getItem('taj_url');
  const k=localStorage.getItem('taj_key');
 
+ if(u){
+   u=u.replace(/\/rest\/v1\/?$/,'').replace(/\/+$/,'');
+   localStorage.setItem('taj_url',u);
+ }
  if(!u||!k)return;
 
  if(!window.supabase){
