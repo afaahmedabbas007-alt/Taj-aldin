@@ -692,6 +692,52 @@ async function fetchReportExtras(from,to){
     payments:payments.data||[]
   };
 }
+  
+// تجميع المواد الأكثر مبيعاً
+function groupTopProducts(items){
+  const map={};
+
+  (items||[]).forEach(x=>{
+    const name=x.product_name||'مادة غير معروفة';
+    const unit=x.unit||'وحدة';
+    const key=name+'|'+unit;
+
+    if(!map[key]){
+      map[key]={
+        name,
+        unit,
+        qty:0,
+        sales:0
+      };
+    }
+
+    const qty=Number(x.qty||0);
+    const price=Number(x.line_total??(qty*Number(x.unit_price||0)));
+
+    map[key].qty+=qty;
+    map[key].sales+=price;
+  });
+
+  return Object.values(map)
+    .sort((a,b)=>b.qty-a.qty)
+    .slice(0,10);
+}
+
+// ترجمة أنواع حركة المخزون
+function movementLabel(type){
+  const labels={
+    purchase:'شراء',
+    sale:'بيع',
+    adjustment:'تعديل مخزون',
+    return:'مرتجع',
+    opening:'رصيد افتتاحي',
+    purchase_return:'إرجاع مشتريات',
+    sale_return:'إرجاع مبيعات'
+  };
+
+  return labels[type]||type||'حركة أخرى';
+}
+
 async function generateReport(f,t){
 if(!f||!t||f>t)return msg('حدد فترة صحيحة');
 $('report-result').innerHTML='<p class="muted">جارٍ استخراج التقرير...</p>';
