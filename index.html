@@ -50,6 +50,7 @@ th{color:var(--muted);font-weight:600;background:#fafbfd}
 .brandmark{font-size:12px;color:#e5edff;margin-top:5px}
 .cart-total{background:#eef3fb;border:1px solid #dce5f2;border-radius:12px;padding:14px;margin-top:12px;line-height:2}
 .invoice-print{display:none}
+.report-heading{margin:18px 0 8px;font-size:15px}
 @media print{
 body>*{display:none!important}
 #invoice-print{display:block!important;direction:rtl;color:#111;font-family:Tahoma,Arial,sans-serif;padding:22px}
@@ -109,17 +110,42 @@ header{padding:14px}
 <button data-page="products">المخزون والمنتجات</button>
 <button data-page="expenses">المصاريف</button>
 <button data-page="customers">الزبائن والديون</button>
-<button data-page="reports">التقارير</button>
+<button data-page="reports">التقارير والأرباح</button>
 <button data-page="settings">الإعدادات</button>
 </nav>
 
 <div id="page-dashboard">
+<h2 class="report-heading">ملخص اليوم</h2>
 <div class="grid">
 <div class="metric"><span>مبيعات اليوم</span><strong id="m-sales">0</strong></div>
 <div class="metric"><span>الربح الإجمالي اليوم</span><strong id="m-profit" class="good">0</strong></div>
 <div class="metric"><span>مصاريف اليوم</span><strong id="m-expenses">0</strong></div>
-<div class="metric"><span>ديون الزبائن</span><strong id="m-debts">0</strong></div>
+<div class="metric"><span>صافي ربح اليوم</span><strong id="m-net" class="good">0</strong></div>
 </div>
+
+<h2 class="report-heading">ملخص الشهر الحالي</h2>
+<div class="grid">
+<div class="metric"><span>مبيعات الشهر</span><strong id="m-month-sales">0</strong></div>
+<div class="metric"><span>الربح الإجمالي للشهر</span><strong id="m-month-profit" class="good">0</strong></div>
+<div class="metric"><span>مصاريف الشهر</span><strong id="m-month-expenses">0</strong></div>
+<div class="metric"><span>صافي ربح الشهر</span><strong id="m-month-net" class="good">0</strong></div>
+</div>
+
+<div class="panel">
+<h2>التحصيل والديون</h2>
+<div class="grid">
+<div class="metric"><span>مقبوضات مبيعات اليوم</span><strong id="m-paid-today">0</strong></div>
+<div class="metric"><span>متبقي مبيعات اليوم</span><strong id="m-remaining-today">0</strong></div>
+<div class="metric"><span>مقبوضات الشهر</span><strong id="m-paid-month">0</strong></div>
+<div class="metric"><span>متبقي مبيعات الشهر</span><strong id="m-remaining-month">0</strong></div>
+</div>
+</div>
+
+<div class="grid" style="margin-top:14px">
+<div class="metric"><span>ديون الزبائن الحالية</span><strong id="m-debts">0</strong></div>
+<div class="metric"><span>مشتريات الشهر</span><strong id="m-purchases">0</strong></div>
+</div>
+
 <div class="panel">
 <div class="topline"><h2>آخر المبيعات</h2><button class="btn" data-go="sales">عرض المبيعات</button></div>
 <div id="recent-sales" class="tablewrap"></div>
@@ -253,12 +279,17 @@ header{padding:14px}
 
 <div id="page-reports" class="hidden">
 <div class="panel">
-<h2>تقرير الأرباح والمصاريف</h2>
+<h2>التقرير المالي الشامل</h2>
+<p class="muted">اختر الفترة التي تريد حساب نتائجها المالية.</p>
 <div class="formgrid">
 <label>من تاريخ<input id="report-from" type="date"></label>
 <label>إلى تاريخ<input id="report-to" type="date"></label>
 </div>
-<div class="actions"><button class="btn primary" id="run-report">استخراج التقرير</button></div>
+<div class="actions">
+<button class="btn primary" id="run-report">استخراج التقرير</button>
+<button class="btn" id="report-month">تقرير الشهر الحالي</button>
+<button class="btn" id="report-today">تقرير اليوم</button>
+</div>
 <div id="report-result"></div>
 </div>
 </div>
@@ -291,6 +322,7 @@ let sb=null,products=[],customers=[],cart=[],purchaseCart=[];
 const $=id=>document.getElementById(id);
 const fmt=n=>Number(n||0).toLocaleString('en-US',{maximumFractionDigits:2})+' د.ع';
 const today=new Date().toLocaleDateString('en-CA');
+const monthStart=today.slice(0,7)+'-01';
 
 ['s-date','e-date','r-date','b-date'].forEach(x=>$(x).value=today);
 $('today').textContent=new Date().toLocaleDateString('ar-IQ',{weekday:'long',year:'numeric',month:'long',day:'numeric'});
@@ -385,21 +417,59 @@ return rows.length?
 '<div class="empty">لا توجد سجلات بعد</div>';
 }
 
-async function dashboard(){
-let [sales,expenses,profit,balances]=await Promise.all([
-sb.from('acc_sales').select('total,sale_date').eq('sale_date',today),
-sb.from('acc_expenses').select('amount').eq('expense_date',today),
-sb.from('acc_v_sale_profit').select('gross_profit').eq('sale_date',today),
+/* حسابات لوحة التحكم */
+function sumField(rows,field){
+return (rows||[]).reduce((a,x)=>a+Number(x[field]||0),0);
+}
+
+async function getFinancialData(from,to){
+let [s,e,b,balances]=await Promise.all([
+sb.from('acc_v_sale_profit').select('total,paid_amount,cost,gross_profit,remaining,sale_date').gte('sale_date',from).lte('sale_date',to),
+sb.from('acc_expenses').select('amount,expense_date').gte('expense_date',from).lte('expense_date',to),
+sb.from('acc_purchases').select('total,paid_amount,purchase_date').gte('purchase_date',from).lte('purchase_date',to),
 sb.from('acc_v_customer_balances').select('balance')
 ]);
-if(sales.error||expenses.error||profit.error||balances.error)throw(sales.error||expenses.error||profit.error||balances.error);
-$('m-sales').textContent=fmt((sales.data||[]).reduce((a,x)=>a+Number(x.total),0));
-$('m-profit').textContent=fmt((profit.data||[]).reduce((a,x)=>a+Number(x.gross_profit),0));
-$('m-expenses').textContent=fmt((expenses.data||[]).reduce((a,x)=>a+Number(x.amount),0));
-$('m-debts').textContent=fmt((balances.data||[]).reduce((a,x)=>a+Number(x.balance),0));
+let error=s.error||e.error||b.error||balances.error;
+if(error)throw error;
+return {sales:s.data||[],expenses:e.data||[],purchases:b.data||[],balances:balances.data||[]};
+}
+
+async function dashboard(){
+let d=await getFinancialData(monthStart,today);
+let todaySales=d.sales.filter(x=>x.sale_date===today);
+let todayExpenses=d.expenses.filter(x=>x.expense_date===today);
+let monthSales=d.sales;
+let monthExpenses=d.expenses;
+
+let todayTotal=sumField(todaySales,'total');
+let todayProfit=sumField(todaySales,'gross_profit');
+let todayExpense=sumField(todayExpenses,'amount');
+let monthTotal=sumField(monthSales,'total');
+let monthProfit=sumField(monthSales,'gross_profit');
+let monthExpense=sumField(monthExpenses,'amount');
+
+$('m-sales').textContent=fmt(todayTotal);
+$('m-profit').textContent=fmt(todayProfit);
+$('m-expenses').textContent=fmt(todayExpense);
+$('m-net').textContent=fmt(todayProfit-todayExpense);
+
+$('m-month-sales').textContent=fmt(monthTotal);
+$('m-month-profit').textContent=fmt(monthProfit);
+$('m-month-expenses').textContent=fmt(monthExpense);
+$('m-month-net').textContent=fmt(monthProfit-monthExpense);
+
+$('m-paid-today').textContent=fmt(sumField(todaySales,'paid_amount'));
+$('m-remaining-today').textContent=fmt(sumField(todaySales,'remaining'));
+$('m-paid-month').textContent=fmt(sumField(monthSales,'paid_amount'));
+$('m-remaining-month').textContent=fmt(sumField(monthSales,'remaining'));
+
+$('m-debts').textContent=fmt(sumField(d.balances,'balance'));
+$('m-purchases').textContent=fmt(sumField(d.purchases,'total'));
+
 let rs=await query('acc_sales');
 $('recent-sales').innerHTML=table(['رقم','التاريخ','الزبون','الإجمالي','المقبوض'],
 rs.slice(0,8).map(s=>`<tr><td>${s.sale_no}</td><td>${s.sale_date}</td><td>${esc(s.customer_name||'نقدي')}</td><td>${fmt(s.total)}</td><td>${fmt(s.paid_amount)}</td></tr>`));
+
 let low=products.filter(p=>Number(p.stock_qty)<=Number(p.low_stock_limit));
 $('low-stock').innerHTML=low.length?low.map(p=>`<p>${esc(p.name)}: <b class="bad">${p.stock_qty} ${esc(p.unit)}</b></p>`).join(''):'<p class="good">لا توجد منتجات وصلت إلى حد التنبيه</p>';
 }
@@ -585,7 +655,6 @@ notes:$('b-notes').value
 
 if(error)return msg('تعذر إنشاء فاتورة الشراء: '+error.message);
 
-/* line_total ضروري لأن Trigger قاعدة البيانات يجمع هذا الحقل */
 let items=purchaseCart.map(x=>({
 purchase_id:b.id,
 product_id:x.product_id,
@@ -646,27 +715,71 @@ $('purchases-table').innerHTML=table(['التاريخ','المجهز','الإج�
 b.map(x=>`<tr><td>${x.purchase_date}</td><td>${esc(x.supplier||'-')}</td><td>${fmt(x.total)}</td><td>${fmt(x.paid_amount)}</td><td>${fmt(Number(x.total)-Number(x.paid_amount))}</td></tr>`));
 }
 
-/* التقارير */
-$('run-report').onclick=async()=>{
-let f=$('report-from').value,t=$('report-to').value;
+/* التقارير المالية */
+async function generateReport(f,t){
 if(!f||!t||f>t)return msg('حدد فترة صحيحة');
-let [s,e]=await Promise.all([
-sb.from('acc_v_sale_profit').select('*').gte('sale_date',f).lte('sale_date',t),
-sb.from('acc_expenses').select('amount').gte('expense_date',f).lte('expense_date',t)
-]);
-if(s.error||e.error)return msg((s.error||e.error).message);
-let total=s.data.reduce((a,x)=>a+Number(x.total),0);
-let cost=s.data.reduce((a,x)=>a+Number(x.cost),0);
-let gross=s.data.reduce((a,x)=>a+Number(x.gross_profit),0);
-let ex=e.data.reduce((a,x)=>a+Number(x.amount),0);
+$('report-result').innerHTML='<p class="muted">جارٍ استخراج التقرير...</p>';
+try{
+let d=await getFinancialData(f,t);
+let sales=d.sales,expenses=d.expenses,purchases=d.purchases;
+
+let total=sumField(sales,'total');
+let cost=sumField(sales,'cost');
+let gross=sumField(sales,'gross_profit');
+let paid=sumField(sales,'paid_amount');
+let remaining=sumField(sales,'remaining');
+let ex=sumField(expenses,'amount');
+let purchaseTotal=sumField(purchases,'total');
+let purchasePaid=sumField(purchases,'paid_amount');
+let purchaseRemaining=purchaseTotal-purchasePaid;
+let net=gross-ex;
+
 $('report-result').innerHTML=`
-<div class="grid" style="margin-top:14px">
-<div class="metric"><span>المبيعات</span><strong>${fmt(total)}</strong></div>
-<div class="metric"><span>كلفة البضاعة</span><strong>${fmt(cost)}</strong></div>
-<div class="metric"><span>الربح الإجمالي</span><strong>${fmt(gross)}</strong></div>
+<div class="panel">
+<h2>نتائج الفترة من ${esc(f)} إلى ${esc(t)}</h2>
+<div class="grid">
+<div class="metric"><span>إجمالي المبيعات</span><strong>${fmt(total)}</strong></div>
+<div class="metric"><span>تكلفة البضاعة المباعة</span><strong>${fmt(cost)}</strong></div>
+<div class="metric"><span>الربح الإجمالي</span><strong class="good">${fmt(gross)}</strong></div>
 <div class="metric"><span>المصاريف</span><strong>${fmt(ex)}</strong></div>
 </div>
-<div class="panel"><b>صافي الربح للفترة: <span class="good">${fmt(gross-ex)}</span></b></div>`;
+<div class="grid" style="margin-top:12px">
+<div class="metric"><span>صافي الربح</span><strong class="${net>=0?'good':'bad'}">${fmt(net)}</strong></div>
+<div class="metric"><span>المقبوض من المبيعات</span><strong>${fmt(paid)}</strong></div>
+<div class="metric"><span>المتبقي على الزبائن</span><strong class="bad">${fmt(remaining)}</strong></div>
+<div class="metric"><span>عدد فواتير البيع</span><strong>${sales.length}</strong></div>
+</div>
+<h3 class="report-heading">ملخص المشتريات</h3>
+<div class="grid">
+<div class="metric"><span>إجمالي المشتريات</span><strong>${fmt(purchaseTotal)}</strong></div>
+<div class="metric"><span>المدفوع للمجهزين</span><strong>${fmt(purchasePaid)}</strong></div>
+<div class="metric"><span>المتبقي للمجهزين</span><strong>${fmt(purchaseRemaining)}</strong></div>
+<div class="metric"><span>عدد فواتير الشراء</span><strong>${purchases.length}</strong></div>
+</div>
+<h3 class="report-heading">تفاصيل المصاريف</h3>
+${table(['التاريخ','المبلغ'],expenses.map(x=>`<tr><td>${esc(x.expense_date)}</td><td>${fmt(x.amount)}</td></tr>`))}
+<p class="notice">صافي الربح = الربح الإجمالي من المبيعات − المصاريف المسجلة. المشتريات معروضة بشكل مستقل ولا تُخصم مرة ثانية من صافي الربح، لأن تكلفة البضاعة المباعة محسوبة ضمن تكلفة المبيعات.</p>
+</div>`;
+}catch(e){
+$('report-result').innerHTML='';
+msg('تعذر استخراج التقرير: '+e.message);
+}
+}
+
+$('run-report').onclick=()=>generateReport($('report-from').value,$('report-to').value);
+
+$('report-month').onclick=()=>{
+let now=new Date();
+let first=new Date(now.getFullYear(),now.getMonth(),1).toLocaleDateString('en-CA');
+$('report-from').value=first;
+$('report-to').value=today;
+generateReport(first,today);
+};
+
+$('report-today').onclick=()=>{
+$('report-from').value=today;
+$('report-to').value=today;
+generateReport(today,today);
 };
 
 /* التنقل */
