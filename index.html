@@ -736,8 +736,12 @@ notes:$('b-notes').value
 if(error)return msg('تعذر إنشاء فاتورة الشراء: '+error.message);
 
 let items=purchaseCart.map(x=>({
-purchase_id:b.id,product_id:x.product_id,product_name:x.name,
-qty:x.qty,unit:x.unit,unit_cost:x.cost,line_total:x.qty*x.cost
+purchase_id:b.id,
+product_id:x.product_id,
+product_name:x.name,
+qty:x.qty,
+unit:x.unit,
+unit_cost:x.cost
 }));
 
 let {error:ie}=await sb.from('acc_purchase_items').insert(items);
